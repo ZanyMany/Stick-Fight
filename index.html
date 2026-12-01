@@ -514,6 +514,7 @@ svg.lock{width:.9em;height:1.05em;vertical-align:-.15em}
     <p><b>Coins</b> come from KOs and wins. Spend them in the Locker (or when picking your fighter) to unlock weapons, colors, hats and trails. Testing Grounds lets you try any weapon for free.</p>
     <p><b>Your name:</b> tap <b>Edit look</b> (or Look) and then <b>✎ Name</b> to set a name. It shows above your fighter, on your card and to your friends online.</p>
     <p><b>Online:</b> everyone can change their own look and weapon from the room screen, even after the host has opened Fight Setup.</p>
+    <p><b>TNT barrels</b> parachute into every fight. Any hit lights the fuse: whack a lit barrel at someone, shoot it when they walk past, or knock them into it. Explosions set off other explosives too, and you can <b>shoot rockets and grenades out of the air</b> or <b>bat them back</b> with a fast melee swing.</p>
     <p><b>Weapon drops:</b> turn on <b>Drops</b> in Fight Setup and crates parachute in. Walk over one to grab a random weapon (even ones you haven't unlocked).</p>
     <p><b>2 Players:</b> left half = P1 stick, right half = P2. <b>Keyboard:</b> WASD / arrows to move and aim, letting go uses the ability, or press <b>Space</b> (P1) / <b>Enter</b> (P2) to use it without letting go.</p>
     <div class="wlist" id="wlist"></div>
@@ -595,7 +596,7 @@ svg.lock{width:.9em;height:1.05em;vertical-align:-.15em}
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id);
-const APP_VERSION='v1.92 · Nov 28';
+const APP_VERSION='v1.93 · Dec 01';
 // ---------- landscape-locked layout ----------
 const app=$('app'),cv=$('game');let ctx=cv.getContext('2d');
 let CW=1,CH=1,DPR=1,ROT=false,UZ=1;const SAFE={l:0,r:0,t:0,b:0};
@@ -797,6 +798,11 @@ function sfx(n,k){if(SIM_QUIET)return;{const now=AC?AC.currentTime:performance.n
   case'rocket':noise(.35,.12,700);break;
   case'boom':noise(.5,.45,600);tone(120,40,.4,'sine',.2);break;
   case'hit':tone(200+Math.min(500,k||0)*.3,70,.13,'square',.07);noise(.07,.15,2000);break;
+  case'slash':noise(.12,.2,4200);tone(1500,520,.09,'sawtooth',.035);break;
+  case'thud':tone(150,45,.2,'sine',.24);noise(.1,.22,650);break;
+  case'heavy':tone(95,32,.38,'sine',.26);noise(.18,.2,420);break;
+  case'fuse':noise(.35,.08,5200);break;
+  case'bat':tone(420,1500,.08,'square',.05);noise(.06,.2,3000);break;
   case'ko':tone(880,110,.6,'sawtooth',.09);noise(.6,.3,900);break;
   case'pick':tone(520,1040,.12,'triangle',.07);break;
   case'go':tone(440,880,.25,'triangle',.08);break;
@@ -819,7 +825,7 @@ function startMatch(opts){resetInput();
   for(const p of plats)if(p.main||p.wall&&p.h>500)p.h=Math.max(p.h,H+1400-p.y);
   G={demo:!!opts.demo,opts,map,theme:THEMES[map.theme],plats,mode:opts.mode,pool:WKEYS,noItems:!(opts.drops&&!opts.test&&!opts.demo&&!map.bombMode),
      fighters:(opts.slots||[0,1]).map((_,i)=>{const sl=(opts.slots||[])[i]||{t:i?'cpu':'human',lvl:'normal'};const f=newFighter(i,!!opts.demo||(sl.t!=='human'&&sl.t!=='remote'),'normal');f.netRemote=sl.t==='remote';f.lvl=sl.lvl||'normal';f.slot=sl.t;f.pid=opts.pids?opts.pids[i]:i;f.cos=cos[f.pid]||cos[i]||cos[i%cos.length];return f}),
-     proj:[],items:[],parts:[],texts:[],bolts:[],fx:[],slowmo:0,flash:0,itemT:8,time:120,ready:opts.demo?0:1.3,over:false,overT:0,ann:null,elapsed:0};
+     proj:[],items:[],props:[],propT:12+Math.random()*6,parts:[],texts:[],bolts:[],fx:[],slowmo:0,flash:0,itemT:8,time:120,ready:opts.demo?0:1.3,over:false,overT:0,ann:null,elapsed:0};
   G.mph=opts.demo?0:(Math.random()<.5?0:Math.PI); // moving platforms start drifting toward a random side, so neither spawn is favoured
   G.bridges=[];G.cars=[];G.carT=2.5;G.carWarn=null;G.debris=[];G.shards=[];
   for(const bd of (map.bridges||[])){const n=bd.n,nodes=[],planks=[],len=Math.hypot(bd.x2-bd.x1,bd.y2-bd.y1)/n*1.012;
@@ -833,6 +839,7 @@ function startMatch(opts){resetInput();
   G.fighters.forEach((f,i)=>{f.facing=f.aimX=spawnFace(i);f.wchoice=(opts.wchoice||[])[i]||'random';f.weapon=chooseWeapon(f);f.cd=.5;f.cdMax=WEAP[f.weapon].cd;const sp=spawnPoint(i);buildBody(f,sp.x,sp.y)});
   cam.init=false;acc=0;hitStop=0;
   G.test=!!opts.test;
+  G.noProps=!!(opts.demo||opts.test||map.bombMode);
   if(G.test){G.ready=.3;G.noItems=true;const d=G.fighters[1];
     if(d.slot==='dummy'||d.slot==='none'){d.wchoice='fire';d.dummy=true;d.cpu=true;d.weapon='fire';d.cdMax=1;const sp=spawnPoint(1);buildBody(d,sp.x,sp.y)}
     if(d.slot==='none'){d.alive=false;d.respawnT=Infinity}}
@@ -1009,7 +1016,8 @@ function aiInput(f,dt){
   // turns its arm at a limited speed, and carries a personal aim offset that drifts
   const ex=o.x-f.x,ey=(o.y-50)-(f.y-62),dist=Math.hypot(ex,ey);
   a.look=(a.look||0)-dt;
-  if(a.look<=0||a.sx===undefined){a.look=D.look*(.6+Math.random()*.8);a.sx=o.x;a.sy=o.y-50;a.off=(Math.random()-.5)*D.err*2}
+  if(a.look<=0||a.sx===undefined){a.look=D.look*(.6+Math.random()*.8);a.sx=o.x;a.sy=o.y-50;a.off=(Math.random()-.5)*D.err*2;
+    if(w.kind!=='melee'&&Math.random()<(D.smart?.7:.3))for(const b of G.props||[]){if(!b.chute&&!(b.fuse>0)&&Math.hypot(b.x-o.x,b.y-o.y)<140&&Math.hypot(b.x-f.x,b.y-f.y)>220){a.sx=b.x;a.sy=b.y-BAR_H/2;break}}}
   const sx=a.sx-f.x,sy=a.sy-(f.y-62);
   let want2=Math.atan2(sy,sx)+a.off;
   if(w.kind==='melee')want2=Math.atan2(sy*.6,sx)+Math.sin(G.elapsed*7+f.idx)*.5;
@@ -1043,9 +1051,14 @@ function aiInput(f,dt){
       else if(dist<rng&&Math.abs(ey)<(w.ab==='rail'?900:380))go=lined<.5||Math.random()<.25; // sometimes fires before it's lined up
     }
   }
-  if(G.map.bombMode){ // run from bombs that are about to blow
-    let nb=null,nd=1e9;for(const q of G.proj){if(!q.fuse||q.life>1.5)continue;const d=Math.hypot(q.x-f.x,q.y-(f.y-40));if(d<nd){nd=d;nb=q}}
-    if(nb&&nd<230){inp.mx=(f.x>=nb.x?1:-1);if(f.onGround&&nd<150&&Math.random()<.35)inp.my=-1}}
+  // run from things about to blow: lit bombs and barrels, and explosives flying our way. Easy CPUs notice late (or not at all), which makes for funny moments
+  {let nb=null,nd=1e9;const seen=a.dangerT>0||Math.random()<(D.smart?.9:.5);
+   if(seen){for(const q of G.proj){let d;if(q.fuse&&q.life<1.5)d=Math.hypot(q.x-f.x,q.y-(f.y-40));
+      else if(q.explode&&q.owner!==f&&q.type!=='grav'){const px=q.x+q.vx*.25,py=q.y+q.vy*.25;d=Math.hypot(px-f.x,py-(f.y-40))+40}else continue;if(d<nd){nd=d;nb=q}}
+    for(const b of G.props||[]){if(!(b.fuse>0))continue;const d=Math.hypot(b.x-f.x,b.y-f.y)-20;if(d<nd){nd=d;nb=b}}}
+   if(nb&&nd<(G.map.bombMode?230:200)&&f.hitstun<=0){a.dangerT=.3;const dir=f.x>=nb.x?1:-1;
+     if(f.onGround&&!groundUnder(f.x+dir*80,f.y)){if(f.jumpCd<=0)inp.my=-1}else{inp.mx=dir*D.speed;if(f.onGround&&nd<140&&Math.random()<.3)inp.my=-1}}
+   else a.dangerT=Math.max(0,(a.dangerT||0)-dt)}
   if(go&&w.ab==='bombtoss'){const ex2=o.x-f.x,ey2=(o.y-40)-(f.y-40),t=Math.min(1,Math.abs(ex2)/700);let vx=Math.sign(ex2||f.facing)*(.55+.35*t),vy=-.75+.35*t+Math.max(-.3,Math.min(.3,ey2/600));const m=Math.hypot(vx,vy)||1;
     f.aimX=vx/m+(Math.random()-.5)*D.err*.5;f.aimY=vy/m;inp.release=true;a.t=D.react*(.4+Math.random()*.6);return inp}
   if(go){if(w.kind!=='melee'){a.ang+=(Math.random()-.5)*D.err;f.aimX=Math.cos(a.ang);f.aimY=Math.sin(a.ang)}inp.release=true;a.t=D.react*(.6+Math.random()*.9)}
@@ -1231,7 +1244,9 @@ function hit(o,dmg,dx,dy,kb,att,opt){
   const hx=opt.x!==undefined?opt.x:P.nk.x,hy=opt.y!==undefined?opt.y:P.nk.y+10;
   impactFX(hx,hy,dmg,k,tag,dx,dy,opt.boom);
   arcadeHit(o,att,dmg,k);
-  sfx('hit',k);
+  // the hit sounds like what hit you: blades slice, blunt weapons thud, shots tick; big launches add a deep boom
+  {const aw=att&&att!==o&&WEAP[att.weapon],mel=aw&&aw.kind==='melee'&&opt.x===undefined;
+   if(!opt.boom)sfx(mel?(aw.crush?'thud':'slash'):'hit',k);if(k>950&&!opt.light)sfx('heavy')}
   if(o.dmg>=100){die(o);G.slowmo=Math.max(G.slowmo||0,.45);G.flash=Math.max(G.flash||0,.12)}
   return true;
 }
@@ -1265,6 +1280,13 @@ function explode(x,y,p){
   if(p.explode>=110)makeCrater(x,y,p.explode*.22,p.explode*.05);
   for(const o of G.fighters){if(!o.alive)continue;const cx=o.P.nk.x,cy=o.P.nk.y+14,d=Math.hypot(cx-x,cy-y),R2=p.explode+22;
     if(d<R2){const fall=1-(d/R2)*.55,self=o===p.owner,sf=p.selfFull?1:p.type==='rocket'?.18:.3;hit(o,p.dmg*fall*(self?sf:1),d<1?0:(cx-x)/d,d<1?-1:(cy-y)/d,p.kb*1.25*fall*(self?(p.type==='rocket'?1.05:.6):1),self?o.lastHitBy:p.owner,{boom:1,tag:p.word||'',sup:p.sup&&!self})}}
+  // chain reactions: other explosives caught in the blast go off a beat later, barrels get lit and thrown, small shots get blown aside
+  const RR=p.explode+40;
+  for(const q of G.proj){if(q===p||q.dead)continue;const dx=q.x-x,dy=q.y-y,d=Math.hypot(dx,dy)||1;if(d>RR+(q.r||4))continue;
+    if(q.explode&&q.type!=='grav'&&!q.chain){q.chain=1;q.life=Math.min(q.life,(q.bomb?.12:.05)+d/2500)}
+    else if(!q.explode&&q.type!=='grav'&&q.type!=='axe'&&q.type!=='wave'){const k2=600*(1-d/RR*.6);q.vx+=dx/d*k2;q.vy+=dy/d*k2}}
+  for(const b of G.props||[]){if(b.dead)continue;const dx=b.x-x,dy=(b.y-BAR_H/2)-y,d=Math.hypot(dx,dy)||1;if(d>RR+BAR_R)continue;
+    propKnock(b,dx/d*700,dy/d*700,p.owner,.12+d/1800)}
   const pal=p.pal||['#ffd23f','#ff7a2f','#ff3b3b','#fff'];
   for(let i=0;i<20;i++){const a=Math.random()*6.28,s=250+Math.random()*450;part(x,y,Math.cos(a)*s,Math.sin(a)*s-120,.45+Math.random()*.3,pal[i%pal.length],4+Math.random()*5,900)}
   boomFX(x,y,p.explode,pal);shake=Math.max(shake,16+p.explode/20);G.flash=Math.max(G.flash||0,p.explode>150?.12:.05);if(p.explode>150)G.slowmo=Math.max(G.slowmo||0,.3);sfx('boom');
@@ -1666,6 +1688,8 @@ function beam(f,o){
   const m=muzzle(f),ax=f.aimX,ay=f.aimY,hitS=new Set(),en=enemies(f);let x=m.x,y=m.y;
   const dist=new Map();for(let d=0;d<o.len;d+=8){x+=ax*8;y+=ay*8;if(!o.pierce&&solidAt(x,y))break;for(const op of en)if(!hitS.has(op)&&rectHit(x,y,10,op)){hitS.add(op);dist.set(op,d)}}
   G.bolts.push({pts:[[m.x,m.y],[x,y]],life:.3,col:o.col,w:o.w});
+  for(const b of G.props||[]){if(!b.dead&&segDist(b.x,b.y-BAR_H/2,m.x,m.y,x,y)<BAR_R+6)propKnock(b,ax*300,ay*300,f,.3)}
+  for(const q of G.proj){if(q.explode&&!q.chain&&q.owner!==f&&q.type!=='grav'&&q.type!=='chaos'&&q.type!=='meteor'&&segDist(q.x,q.y,m.x,m.y,x,y)<(q.r||4)+8){q.chain=1;q.owner=f;q.life=0;G.fx.push({k:'word',x:q.x,y:q.y-50,t:'SHOT DOWN!',life:.8,ml:.8,rot:0,size:28})}}
   for(const op of hitS)hit(op,o.dmg*(o.fall?1-o.fall*Math.min(1,dist.get(op)/o.len):1),ax,ay,o.kb,f);
 }
 function lightning(f){
@@ -1985,7 +2009,7 @@ function drawRecFrame(K,fr,cx,cy,sc){const F=G.fighters,saved=F.map(f=>{const r=
   const sv={x:cam.x,y:cam.y,s:view.s,sh:shake};
   try{F.forEach((f,i)=>{const d=fr.fs[i];if(!d)return;for(const k in d.r){const q=f.rig[k];if(q){q.x=d.r[k][0];q.y=d.r[k][1]}}f.x=d.x;f.y=d.y;f.facing=d.fc;f.alive=d.al;f.shattered=false;f.squash=0;f.invuln=0;f.hitstun=0;f.frozen=0});
     cam.x=cx;cam.y=cy;view.s=sc;shake=0;const dv=K.victim&&fr.fs[K.victim.idx];if(dv)K.vs=[CW/2+(dv.x-cam.x)*view.s,CH/2+(dv.y-55-cam.y)*view.s];
-    drawBG();worldT();drawStage();drawDynamic();drawItems();for(const f of F)if(f.alive)drawFighter(ctx,f,false);
+    drawBG();worldT();drawStage();drawDynamic();drawItems();drawProps();for(const f of F)if(f.alive)drawFighter(ctx,f,false);
     if(fr.pr){const keep=G.proj;try{G.proj=fr.pr.map(o=>Object.assign({},o,{owner:o.ow>=0?F[o.ow]:null}));drawProj()}finally{G.proj=keep}}}
   finally{F.forEach((f,i)=>{const d=saved[i];for(const k in d.r){const q=f.rig[k];if(q){q.x=d.r[k][0];q.y=d.r[k][1]}}f.x=d.x;f.y=d.y;f.facing=d.fc;f.alive=d.al;f.shattered=d.sh;f.squash=d.sq;f.invuln=d.inv;f.hitstun=d.hs;f.frozen=d.fz});
     cam.x=sv.x;cam.y=sv.y;view.s=sv.s;shake=sv.sh;ctx.setTransform(DPR,0,0,DPR,0,0)}}
@@ -2225,6 +2249,7 @@ function updateFighter(f,inp,dt){
   if(G.map.water&&f.y>G.map.water+260)ko(f);
   if(f.x<-1500||f.x>W+1500||f.y>H+560||f.y<-2600)ko(f);
 }
+const SHOOTERS=new Set(['bullet','ice','kunai','wave']);
 function updateProj(dt){
   for(let i=G.proj.length-1;i>=0;i--){const p=G.proj[i];let dead=false;
     p.px=p.x;p.py=p.y;p.t+=dt;p.life-=dt;p.hitCd=Math.max(0,p.hitCd-dt);
@@ -2256,6 +2281,15 @@ function updateProj(dt){
         const P=ow.P;for(const q in P){P[q].vx=P[q].vx*.3+dx/d*sp;P[q].vy=P[q].vy*.3+dy/d*sp-180}ow.noSup=.2;G.bolts.push({pts:[[ow.P.ha.x,ow.P.ha.y],[p.px,p.py]],life:.18,col:'#dddddd',w:3});
         for(let j=0;j<8;j++)part(p.px,p.py,(Math.random()-.5)*300,(Math.random()-.5)*300,.3,j%2?'#fff':'#ffd23f',4,500);sfx('dash')}}
     if(!dead&&G.bridges.length&&p.type!=='grav'){const pl=plankAt(p.x,p.y,p.r+5);if(pl){if(p.type==='axe'){chipPlank(pl,2,p.x,p.y)}else{chipPlank(pl,p.type==='bullet'||p.type==='flame'||p.type==='hook'?1:2,p.x,p.y);dead=true}}}
+    // shots meet the world: barrels get lit and shoved, explosives can be shot down mid-air or batted back with a well-timed swing
+    if(!dead&&p.type!=='grav'&&G.props.length){const b=propNear(p.x,p.y,p.r||4);if(b){if(p.explode)dead=true;else if(p.type==='axe'){if(b.hitCd<=0){b.hitCd=.3;propKnock(b,p.vx*.4,p.vy*.4,p.owner,.6)}}
+      else if(p.type!=='wave'){propKnock(b,p.vx*.25,p.vy*.25,p.owner,p.type==='flame'?.45:.6);dead=true}}}
+    if(!dead&&SHOOTERS.has(p.type))for(const q of G.proj){if(q===p||!q.explode||q.chain||q.type==='grav'||q.type==='chaos'||q.type==='meteor'||q.owner===p.owner)continue;
+      if(Math.hypot(q.x-p.x,q.y-p.y)<(q.r||4)+(p.r||4)+8){q.chain=1;q.owner=p.owner;q.life=0;G.fx.push({k:'word',x:q.x,y:q.y-50,t:'SHOT DOWN!',life:.8,ml:.8,rot:(Math.random()-.5)*.3,size:28});if(p.type!=='wave')dead=true;break}}
+    if(!dead&&p.explode&&!p.chain&&p.type!=='grav'&&p.type!=='chaos'&&p.type!=='meteor')for(const f of G.fighters){if(f===p.owner||!f.alive||f.dying||f.hitstun>0||f.thrown||f.tipX===undefined)continue;const w=WEAP[f.weapon];if(w.kind!=='melee')continue;
+      const tvx=f.P.tp.vx,tvy=f.P.tp.vy,ts=Math.hypot(tvx,tvy);if(ts<650||segDist(p.x,p.y,f.ptipX,f.ptipY,f.tipX,f.tipY)>(p.r||4)+16)continue;
+      const sp=Math.max(750,Math.hypot(p.vx,p.vy));p.vx=tvx/ts*sp;p.vy=tvy/ts*sp;p.owner=f;p.t=0;if(p.life<.6)p.life=.6;hitStop=Math.max(hitStop,.05);shake=Math.max(shake,6);sfx('bat');
+      G.fx.push({k:'word',x:p.x,y:p.y-50,t:'RETURNED!',life:.8,ml:.8,rot:(Math.random()-.5)*.3,size:28});G.fx.push({k:'burst',x:p.x,y:p.y,r:30,life:.18,ml:.18,rot:Math.random()*6.28,col:'#fff'});break}
     if(!dead&&p.fuse){for(const o of G.fighters){if(!o.alive||(o===p.owner&&p.t<.35))continue;if(rectHit(p.x,p.y,p.r,o)){const dx=p.x-o.x;p.vx=(Math.sign(dx)||1)*Math.max(180,Math.abs(p.vx)*.6);if(p.vy>0)p.vy*=-.4;p.x+=Math.sign(dx)*4;break}}}
     else if(!dead)for(const o of G.fighters){if(o===p.owner||!o.alive||p.hitCd>0||(p.bomb&&p.t<.4))continue;
       if(rectHit(p.x,p.y,p.r,o)){
@@ -2281,10 +2315,71 @@ function updateProj(dt){
     }
   }
 }
+// ---------- TNT barrels: the map fights back ----------
+// Parachute in now and then. Any hit lights the fuse (you can then whack a lit barrel at someone), explosions set
+// them off almost at once, a fighter launched into one sets it off on impact. The blast is credited to whoever lit it.
+const BAR_R=25,BAR_H=54;
+function lightFuse(b,by,t){if(b.dead)return;if(!b.fuse||b.fuse>t){if(!b.fuse&&t>.2)sfx('fuse');b.fuse=t}if(by)b.by=by}
+function propBoom(b){if(b.dead)return;b.dead=1;const y=b.y-BAR_H/2;
+  for(let i=0;i<14;i++){const a=Math.random()*6.28,s2=300+Math.random()*500;part(b.x,y,Math.cos(a)*s2,Math.sin(a)*s2-200,.7,i%2?'#8a5a2b':'#c9803f',6+Math.random()*6,1300)}
+  explode(b.x,y,{explode:125,dmg:17,kb:660,owner:b.by&&b.by.alive?b.by:null,word:'KABOOM!',selfFull:1,pal:['#ffd23f','#ff7a2f','#ff3b3b','#fff']})}
+function propNear(x,y,r){for(const b of G.props){if(b.dead)continue;if(Math.abs(x-b.x)<BAR_R+r&&y>b.y-BAR_H-r&&y<b.y+r)return b}return null}
+// a blow from (vx,vy) knocks the barrel flying
+function propKnock(b,vx,vy,by,fuse){b.ground=null;b.vx=Math.max(-1000,Math.min(1000,b.vx+vx));b.vy=Math.min(b.vy,-Math.min(520,140+Math.abs(vy)*.4+Math.abs(vx)*.25));b.va+=vx*.012;lightFuse(b,by,fuse)}
+function updateProps(dt){
+  if(!G.noProps&&!G.over&&G.ready<=0){G.propT-=dt;if(G.propT<=0){G.propT=16+Math.random()*9;
+    const ok=G.plats.filter(p=>(p.solid||p.thin)&&!p.wall&&!p.car&&!p.plank&&!p.crumble&&!p.bounce&&!p.press&&!p.gone&&!inLava(p)&&p.w>=140&&p.x+p.w>60&&p.x<W-60);
+    if(G.props.length<2&&ok.length){const pl=pick(ok),x0=Math.max(pl.x,60),x1=Math.min(pl.x+pl.w,W-60),x=x0+40+Math.random()*Math.max(1,x1-x0-80);
+      G.props.push({x,y:Math.min(-60,cam.y-CH/view.s/2-60),vx:0,vy:0,ang:0,va:0,ground:null,fuse:0,chute:1,by:null,hitCd:0});
+      G.fx.push({k:'word',x,y:Math.max(80,cam.y-CH/view.s/2+90),t:'TNT!',life:.8,ml:.8,rot:0,size:28})}}}
+  for(let i=G.props.length-1;i>=0;i--){const b=G.props[i];if(b.dead){G.props.splice(i,1);continue}b.hitCd=Math.max(0,b.hitCd-dt);
+    // left alone too long it gets unstable and lights itself (long fuse, so everyone sees it coming)
+    b.age=(b.age||0)+dt;if(b.age>30&&!b.fuse&&b.ground)lightFuse(b,null,2.2);
+    if(b.fuse>0){b.fuse-=dt;if(Math.random()<.7)part(b.x+Math.sin(b.ang)*BAR_H*.55,b.y-Math.cos(b.ang)*BAR_H*1.05,(Math.random()-.5)*120,-60-Math.random()*120,.3,Math.random()<.5?'#ffd23f':'#fff',4,300);if(b.fuse<=0){propBoom(b);continue}}
+    if(b.ground&&!b.ground.gone&&b.x>b.ground.x-4&&b.x<b.ground.x+b.ground.w+4&&b.vy>=0){const g=b.ground;b.x+=g.dx||0;b.y=g.y;b.vx*=Math.max(0,1-(g.ice?.6:4.5)*dt);b.vy=0;
+      if(g.conv)b.x+=g.conv*dt;b.x+=b.vx*dt;b.ang+=b.vx/BAR_R*dt*.5;const up=Math.round(b.ang/Math.PI)*Math.PI;b.ang+=(up-b.ang)*Math.min(1,dt*(Math.abs(b.vx)<60?8:1));b.va=0}
+    else{b.ground=null;b.vy=Math.min(b.chute?240:1600,b.vy+GRAV*(b.chute?.35:1)*dt);b.vx*=1-.25*dt;const px=b.x,py=b.y;b.x+=b.vx*dt;b.y+=b.vy*dt;b.ang+=b.va*dt;
+      for(const p of G.plats){if(p.gone||p.car||!(p.solid||p.thin))continue;
+        if(b.vy>=0&&b.x>p.x&&b.x<p.x+p.w&&py<=p.y+(p.dy>0?p.dy:0)+1&&b.y>=p.y){b.y=p.y;if(b.vy>420&&!b.chute){b.vy*=-.32;b.vx*=.7}else{b.vy=0;b.ground=p;b.chute=0}
+          if(py<p.y-8&&Math.abs(b.vy)>120)for(let j=0;j<5;j++)part(b.x,p.y,(Math.random()-.5)*200,-Math.random()*80,.3,'rgba(240,235,225,.75)',5,300);break}
+        if(p.solid&&b.y>p.y+6&&b.y-BAR_H<p.y+p.h&&b.x+BAR_R>p.x&&b.x-BAR_R<p.x+p.w){if(px<=p.x){b.x=p.x-BAR_R;b.vx=-Math.abs(b.vx)*.5}else if(px>=p.x+p.w){b.x=p.x+p.w+BAR_R;b.vx=Math.abs(b.vx)*.5}else if(b.vy<0&&py-BAR_H>=p.y+p.h-4){b.y=p.y+p.h+BAR_H;b.vy=0}else if(b.y-p.y<50){b.y=p.y;b.vy=0;b.ground=p;b.chute=0}}}}
+    if(b.dead)continue;
+    if(b.y>H+400||(G.map.water&&b.y>G.map.water+40)||b.x<-1400||b.x>W+1400){if(G.map.water&&b.y<H+400)for(let j=0;j<12;j++)part(b.x,G.map.water,(Math.random()-.5)*300,-150-Math.random()*300,.6,'#e8fbff',6,900);G.props.splice(i,1);continue}
+    const L=G.map.lava;if(L&&(G.lavaY!==undefined?b.y>G.lavaY:false)){propBoom(b);continue}
+    const sp=Math.hypot(b.vx,b.vy);
+    for(const f of G.fighters){if(!f.alive||f.dying)continue;const P=f.P,body=segDist(b.x,b.y-BAR_H/2,P.nk.x,P.nk.y,P.hp.x,P.hp.y)<BAR_R+10||Math.hypot(b.x-P.hd.x,b.y-BAR_H/2-P.hd.y)<BAR_R+12;
+      // a lit barrel flying into someone goes off right there; so does a fighter smashed into a barrel
+      if(body&&b.fuse>0&&sp>360&&b.by!==f){propBoom(b);break}
+      const fs=Math.hypot(f.vx,f.vy);if(body&&f.hitstun>0&&fs>650){lightFuse(b,f.lastHitBy&&f.lastHitBy!==f?f.lastHitBy:b.by,.03);break}
+      // walking into it nudges it along
+      if(body&&b.ground&&Math.abs(f.vx)>40&&Math.sign(b.x-f.x)===Math.sign(f.vx))b.vx+=(f.vx*1.4-b.vx)*Math.min(1,dt*6);
+      // melee: a real swing through the barrel bats it away and lights it
+      const w=WEAP[f.weapon];if(b.hitCd<=0&&w.kind!=='gun'&&!f.thrown&&f.tipX!==undefined){const tvx=P.tp.vx,tvy=P.tp.vy,ts=Math.hypot(tvx,tvy);
+        if(ts>320&&segDist(b.x,b.y-BAR_H/2,f.ptipX,f.ptipY,f.tipX,f.tipY)<BAR_R+8){b.hitCd=.25;propKnock(b,tvx*.6,tvy,f,.75);sfx('bat');shake=Math.max(shake,4);
+          for(let j=0;j<8;j++)part(b.x,b.y-BAR_H/2,(Math.random()-.5)*300,-Math.random()*250,.3,j%2?'#fff':'#c9803f',4,600);if(ts>700)G.fx.push({k:'word',x:b.x,y:b.y-90,t:'BATTED!',life:.6,ml:.6,rot:(Math.random()-.5)*.3,size:24})}}}}
+}
+function drawProps(){
+  for(const b of G.props||[]){const x=b.x,y=b.y,lit=b.fuse>0,fl=lit&&Math.floor(gtime*(b.fuse<.4?22:10))%2;ctx.save();
+    if(b.chute){ctx.strokeStyle=INK;ctx.lineWidth=2;line(ctx,x-16,y-BAR_H,x,y-BAR_H-44);line(ctx,x+16,y-BAR_H,x,y-BAR_H-44);ctx.fillStyle='#fff';ctx.lineWidth=3.5;ctx.beginPath();ctx.arc(x,y-BAR_H-44,34,Math.PI,0);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.fillStyle='#ff3b30';ctx.beginPath();ctx.moveTo(x-12,y-BAR_H-44);ctx.arc(x,y-BAR_H-44,12,Math.PI,0);ctx.closePath();ctx.fill()}
+    ctx.translate(x,y-BAR_H/2);ctx.rotate(b.ang||0);const w=BAR_R*2,h=BAR_H;
+    if(lit){glow(ctx,fl?'#fff':'#ff3b30',fl?26:14)}
+    ctx.fillStyle=fl?'#ffe3c2':'#d2412f';ctx.strokeStyle=INK;ctx.lineWidth=4;rr(-w/2,-h/2,w,h,9);ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(w/2-11,-h/2+3,7,h-6);ctx.fillStyle='rgba(255,255,255,.28)';ctx.fillRect(-w/2+5,-h/2+4,6,h-8);
+    ctx.fillStyle='#3a2a2a';ctx.fillRect(-w/2,-h/2+9,w,5);ctx.fillRect(-w/2,h/2-14,w,5);rr(-w/2,-h/2,w,h,9);ctx.stroke();
+    ctx.font="400 13px 'Lilita One',sans-serif";ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=3.5;ctx.strokeStyle=INK;ctx.fillStyle='#ffd23f';ctx.strokeText('TNT',0,1);ctx.fillText('TNT',0,1);
+    // fuse wick
+    ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(0,-h/2);ctx.quadraticCurveTo(6,-h/2-8,2,-h/2-14);ctx.stroke();
+    if(lit){ctx.fillStyle=fl?'#fff':'#ffd23f';ctx.beginPath();ctx.arc(2,-h/2-15,5+Math.random()*2,0,7);ctx.fill()}
+    ctx.restore()}}
 function updateItems(dt){
   if(!G.over&&!G.noItems&&G.ready<=0&&!G.netGuest){G.itemT-=dt;if(G.itemT<=0){G.itemT=7+Math.random()*5;
     const ok=G.plats.filter(p=>(p.solid||p.thin)&&!p.wall&&!p.car&&!p.plank&&!p.crumble&&!p.bounce&&!p.press&&!p.gone&&p.w>=120&&p.x+p.w>60&&p.x<W-60);
-    if(G.items.length<2&&ok.length){const pl=pick(ok),x0=Math.max(pl.x,60),x1=Math.min(pl.x+pl.w,W-60);G.items.push({x:x0+30+Math.random()*Math.max(1,x1-x0-60),y:Math.min(-60,cam.y-CH/view.s/2-60),vy:0,type:pick(G.pool),ground:null,life:16});
+    if(G.items.length<2&&ok.length){const al=G.fighters.filter(f=>f.alive&&!f.removed&&!f.dying);
+      // comeback: the fighter doing worst (fewest lives, then most damage) usually gets the crate dropped closer to them
+      const lag=al.length>1?al.slice().sort((a,b)=>(a.stocks||0)-(b.stocks||0)||(b.falls||0)-(a.falls||0)||b.dmg-a.dmg)[0]:null,near=lag&&Math.random()<.6?ok.slice().sort((a,b)=>Math.abs(a.x+a.w/2-lag.x)-Math.abs(b.x+b.w/2-lag.x)).slice(0,2):ok;
+      const recent=G.recentDrops||(G.recentDrops=[]),fresh=G.pool.filter(k=>!recent.includes(k)&&!al.some(f=>f.weapon===k)),type=pick(fresh.length?fresh:G.pool);recent.push(type);if(recent.length>5)recent.shift();
+      const pl=pick(near),x0=Math.max(pl.x,60),x1=Math.min(pl.x+pl.w,W-60);G.items.push({x:x0+30+Math.random()*Math.max(1,x1-x0-60),y:Math.min(-60,cam.y-CH/view.s/2-60),vy:0,type,ground:null,life:16});
       G.fx.push({k:'word',x:G.items[G.items.length-1].x,y:Math.max(80,cam.y-CH/view.s/2+90),t:'DROP!',life:.8,ml:.8,rot:0,size:28})}}}
   for(let i=G.items.length-1;i>=0;i--){const it=G.items[i];it.life-=dt;
     if(it.ground){if(it.ground.dx)it.x+=it.ground.dx;if(it.x<it.ground.x||it.x>it.ground.x+it.ground.w)it.ground=null}
@@ -2318,7 +2413,7 @@ function step(dt){
       if(Math.hypot(a.P.hp.x-b.P.hp.x,(a.P.hp.y+a.P.nk.y)/2-(b.P.hp.y+b.P.nk.y)/2)<42){
         b.bowlCd=G.elapsed+.5;a.bowlCd=G.elapsed+.5;const att=(a.lastHitBy&&a.lastHitBy!==b)?a.lastHitBy:a;
         hit(b,Math.min(18,sp/90),a.vx,a.vy,sp*.65,att,{tag:'BOWLED!'});for(const q in a.P){a.P[q].vx*=.45;a.P[q].vy*=.45}}}}
-  updateProj(dt);updateItems(dt);
+  updateProj(dt);updateItems(dt);updateProps(dt);
   for(let i=G.parts.length-1;i>=0;i--){const p=G.parts[i];p.life-=dt;if(p.life<=0){G.parts.splice(i,1);continue}
     if(p.ring){p.r+=(p.max-p.r)*Math.min(1,dt*14);continue}
     p.vy+=p.grav*dt;p.vx*=1-2*dt;p.vy*=1-2*dt;p.x+=p.vx*dt;p.y+=p.vy*dt}
@@ -2915,7 +3010,7 @@ function render(dt){
   updateCam(dt);
   if(!paused)for(const f of G.fighters){if(f.alive){f.trail.push([f.x,f.y]);if(f.trail.length>14)f.trail.shift()}}
   if(!G.demo&&!KOFX&&!paused&&state==='play')recFrame();
-  drawBG();worldT();drawStage();drawDynamic();drawItems();
+  drawBG();worldT();drawStage();drawDynamic();drawItems();drawProps();
   for(const f of G.fighters)drawTrail(f);
   for(const f of G.fighters)if(f.alive&&!f.shattered)drawMotion(f);
   for(const f of G.fighters)if(f.alive&&!f.shattered)drawFighter(ctx,f,!f.cpu&&!G.demo);
@@ -3064,6 +3159,7 @@ function makeSnap(){
     lz:G.lz?G.lz.map(L=>[L.warn?1:0,L.on?1:0,L.len]):null,
     lv:G.lavaY!==undefined?r1(G.lavaY):null,lw:G.lavaWarn?1:0,
     it:G.items.map(i=>[r1(i.x),r1(i.y),i.type,r1(i.life),i.ground?1:0]),
+    pp:(G.props||[]).map(b=>[r1(b.x),r1(b.y),Math.round((b.ang||0)*100)/100,r1(b.fuse||0),b.chute?1:0]),
     nw:[]};
   // effects created since the last snapshot
   // effects made since the last snapshot. Sparks are only decoration, so a big burst is thinned out:
@@ -3106,6 +3202,7 @@ function applySnap(A,B,u){
   G.cars=(S.cars||[]).map(c=>({plat:G.plats[c.pi],dir:c.dir,col:c.col,truck:c.truck,wheel:c.wheel,vx:0,hit:new Set()})).filter(c=>c.plat);
   if(S.lv!==null&&S.lv!==undefined)G.lavaY=S.lv;G.lavaWarn=S.lw;
   G.items=(S.it||[]).map(a=>({x:a[0],y:a[1],type:a[2],life:a[3],ground:a[4]?{dx:0}:null}));
+  {const pa=A&&B&&A.pp&&B.pp&&A.pp.length===B.pp.length?A.pp:null;G.props=(S.pp||[]).map((a,i)=>{const o=pa&&pa[i],L=(x,y)=>o?x+(y-x)*u:y;return{x:L(o&&o[0],a[0]),y:L(o&&o[1],a[1]),ang:a[2],fuse:a[3],chute:a[4]}})}
   if(S.lz){if(!G.lz)updateLasers(0);if(G.lz)S.lz.forEach((l,i)=>{const L=G.lz[i];if(L){L.warn=!!l[0];L.on=!!l[1];L.len=l[2]}})}
 }
 function guestFrame(dt){
@@ -3600,7 +3697,7 @@ requestAnimationFrame(frame);
   const chk=()=>fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const APP_VERSION='([^']+)'/);
     if(m&&m[1]!==APP_VERSION&&state!=='play'&&!NET.role){const k='sfReload';if(sessionStorage.getItem(k)===m[1])return;sessionStorage.setItem(k,m[1]);location.replace(location.pathname+'?v='+encodeURIComponent(m[1]))}}).catch(()=>{});
   chk();document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()})})();
-window.__sc={makeSnap:()=>makeSnap(),boomFX:(x,y,R,pal)=>boomFX(x,y,R,pal),WEAP,drawWeapon:(c,k)=>drawWeapon(c,k),MAPS_N:MAPS.length,setup,setState:v=>{state=v},hit:(...a)=>hit(...a),get state(){return state},NET,sticks,get KOFX(){return KOFX},get WKEYS(){return WKEYS},koFX:(v,k,r)=>koFX(v,k,r),finishRound:()=>finishRound(),get RND(){return RND},topAt:(p,x)=>topAt(p,x),makeCrater:(x,y,r,d)=>makeCrater(x,y,r,d),get G(){return G},step,sticks,startMatch};
+window.__sc={makeSnap:()=>makeSnap(),boomFX:(x,y,R,pal)=>boomFX(x,y,R,pal),WEAP,drawWeapon:(c,k)=>drawWeapon(c,k),MAPS_N:MAPS.length,setup,setState:v=>{state=v},hit:(...a)=>hit(...a),get state(){return state},NET,sticks,get KOFX(){return KOFX},get WKEYS(){return WKEYS},koFX:(v,k,r)=>koFX(v,k,r),finishRound:()=>finishRound(),get RND(){return RND},topAt:(p,x)=>topAt(p,x),makeCrater:(x,y,r,d)=>makeCrater(x,y,r,d),get G(){return G},step,sticks,startMatch,shoot:(f,o)=>shoot(f,o),explode:(x,y,p)=>explode(x,y,p),propBoom:b=>propBoom(b)};
 })();
 </script>
 </body>

@@ -510,7 +510,7 @@ svg.lock{width:.9em;height:1.05em;vertical-align:-.15em}
     <p><b>Melee</b> weapons hurt just by hitting. The faster the blade moves, the harder it hits, so whip the stick around to swing.</p>
     <p><b>Let go</b> of the stick to use your weapon's ability. Each has a cooldown, shown on your card.</p>
     <p><b>Hold up</b> to jump. You get <b>one jump</b>, from the ground or in the air; it comes back when you land, or when you catch a ledge with your weapon (hang on it, then jump to climb up). <b>Push down</b> to drop through the dashed see-through platforms. All other ground is solid.</p>
-    <p><b>SUPER:</b> your meter (bottom of your card) fills as you deal damage, and a little as you take it. When it says <b>SUPER READY</b>, your next ability also fires that weapon's own ultimate (the Sword's Blade Storm, the Frost Wand's Blizzard, the Meteor Staff's Armageddon...), and your moves hit a little harder for a second. Each weapon's SUPER is shown when you pick it.</p>
+    <p><b>SUPER:</b> your meter (bottom of your card) fills as you use your weapon, faster when you land hits, and a little when you take them. When it says <b>SUPER READY</b>, your next ability also fires that weapon's own ultimate (the Sword's Blade Storm, the Frost Wand's Blizzard, the Meteor Staff's Armageddon...), and your moves hit a little harder for a second. Each weapon's SUPER is shown when you pick it.</p>
     <p><b>Wall jumps:</b> in the air, push into a wall to slide down it slowly, then press up to kick off. Bounce between two walls to climb (you can't kick off the same wall twice in a row). Movement abilities like the Rocket Hammer dash, Pogo bounce, Jet Thruster and Warp Kunai boost you once per jump: land to recharge them. Aim a Shotgun down and fire to blast yourself upward, and Rockets launch you too.</p>
     <p><b>Health:</b> everyone has 100 HP. Hit 0 or fall off the map and you're KO'd.</p>
     <p><b>Coins</b> come from KOs and wins. Spend them in the Locker (or when picking your fighter) to unlock weapons, colors, hats and trails. Testing Grounds lets you try any weapon for free.</p>
@@ -599,7 +599,7 @@ svg.lock{width:.9em;height:1.05em;vertical-align:-.15em}
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id);
-const APP_VERSION='v1.98 · Dec 02';
+const APP_VERSION='v1.99 · Dec 02';
 // ---------- landscape-locked layout ----------
 const app=$('app'),cv=$('game');let ctx=cv.getContext('2d');
 let CW=1,CH=1,DPR=1,ROT=false,UZ=1;const SAFE={l:0,r:0,t:0,b:0};
@@ -805,6 +805,8 @@ const NBUF={};
 function noise(dur,vol,freq){if(!AC||muted||SIM_QUIET)return;try{const t=AC.currentTime,key=Math.round(dur*100);let b=NBUF[key];if(!b){const n=Math.floor(AC.sampleRate*dur);b=NBUF[key]=AC.createBuffer(1,n,AC.sampleRate);const d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)}const s=AC.createBufferSource();s.buffer=b;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=freq||1200;const g=AC.createGain();g.gain.value=vol||.2;s.connect(f).connect(g).connect(AC.destination);s.start(t)}catch(e){}}
 // the same sound can't stack up faster than this (flamethrower / minigun / many hits at once)
 function supMul(){return G&&G.mod&&G.mod.sup||1}
+const SUP_FILL=16;
+function supCharge(f,n){if(!G||G.demo||f.dummy||f.supT>0||(G.map&&G.map.bombMode))return;f.sup=Math.min(100,(f.sup||0)+n*supMul())}
 const SFX_GAP={fire:.12,shot:.055,hit:.035,laser:.06,swing:.05,boom:.07,clang:.08,dash:.08,pick:.06,jump:.05,zap:.08,rocket:.1,void:.15},SFX_LAST={};
 function sfx(n,k){if(SIM_QUIET)return;{const now=AC?AC.currentTime:performance.now()/1000,gap=SFX_GAP[n]||.04;if(now-(SFX_LAST[n]||-9)<gap)return;SFX_LAST[n]=now}if(NET.role==='host'&&NET.live)NET.snd.push(n);switch(n){
   case'jump':tone(260,520,.14,'triangle',.05);break;
@@ -1640,7 +1642,8 @@ function release(f){
   if(Math.abs(f.aimX)>.15)f.facing=Math.sign(f.aimX);
   if(f.cd>0){if(w.kind==='melee'&&f.swingCd<=0){startSwing(f,.3);f.swingCd=.5}return}
   const ax=f.aimX,ay=f.aimY;f.cd=(G.noCd&&!f.cpu)?.12:w.cd;f.cdMax=f.cd;
-  if((f.sup||0)>=100&&!G.map.bombMode)superGo(f);
+  // SUPER charges from just using your weapon: each use adds its share, scaled by its cooldown, so ~16s of nonstop use fills it on any weapon
+  if((f.sup||0)>=100&&!G.map.bombMode)superGo(f);else supCharge(f,Math.max(3,w.cd*100/SUP_FILL));
   let ab=w.ab;
   if(ab==='magic'){ // Magic Wand: the small utility spells in one, a random one each shot
     const roll=[['blink','TELEPORT','#c77dff'],['mend','HEAL','#7dff6b'],['gust','KNOCKBACK','#9ff3e6']],r=roll[Math.floor(Math.random()*roll.length)];
@@ -2350,7 +2353,7 @@ function updateFighter(f,inp,dt){
   // letting go fires a short high-pressure blast (the ability, on cooldown)
   {const on=f.weapon==='hose'&&f.alive&&!f.dying&&f.hitstun<=0&&f.frozen<=0&&!G.over&&G.ready<=0&&(f.cpu?!!f.hoseWant:Math.hypot(inp.mx,inp.my)>.3);
    if(f.hoseT>0&&f.weapon==='hose'&&f.hitstun<=0){f.hoseT-=dt;f.hoseAcc+=dt;while(f.hoseAcc>=1/30){f.hoseAcc-=1/30;shoot(f,{type:'water',speed:HOSE_SP*1.2+Math.random()*120,r:7,dmg:HOSE_DMG,kb:HOSE_KB*1.4,spread:.06,life:1.3,light:1,color:'#5fc8ff',quiet:1})}recoil(f,5);if(Math.random()<.3)sfx('hose')}
-   else if(on){f.hoseAcc=(f.hoseAcc||0)+dt;while(f.hoseAcc>=1/24){f.hoseAcc-=1/24;shoot(f,{type:'water',speed:HOSE_SP*.85+Math.random()*90,r:5,dmg:HOSE_TRICKLE,kb:HOSE_KB*.5,spread:.05,life:1.2,light:1,color:'#5fc8ff',quiet:1})}recoil(f,.6);if(Math.random()<.08)sfx('hose')}
+   else if(on){f.hoseAcc=(f.hoseAcc||0)+dt;while(f.hoseAcc>=1/24){f.hoseAcc-=1/24;shoot(f,{type:'water',speed:HOSE_SP*.85+Math.random()*90,r:5,dmg:HOSE_TRICKLE,kb:HOSE_KB*.5,spread:.05,life:1.2,light:1,color:'#5fc8ff',quiet:1})}recoil(f,.6);supCharge(f,100/SUP_FILL*dt);if(Math.random()<.08)sfx('hose')}
    else f.hoseAcc=0}
   if(f.ramT>0){f.ramT-=dt;if(f.ramFire)for(let i=0;i<2;i++)part(f.x-f.aimX*30,f.y-45-f.aimY*30,-f.aimX*400+(Math.random()-.5)*200,-f.aimY*400+(Math.random()-.5)*200,.35,pick(['#ffd23f','#ff7a2f','#ff3b30']),9,-100);
     for(const o of enemies(f)){if(o.dying||f.ramHit.includes(o))continue;if(Math.hypot(o.x-f.x,(o.y-45)-(f.y-45))<70){f.ramHit.push(o);hit(o,f.ramDmg||14,f.aimX||f.facing,-.4,850,f,{tag:f.ramTag||'RAMMED!'});if(f.ramFire)ignite(o,f)}}if(f.ramT<=0)f.ramFire=0}

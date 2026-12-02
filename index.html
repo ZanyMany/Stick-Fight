@@ -510,7 +510,7 @@ svg.lock{width:.9em;height:1.05em;vertical-align:-.15em}
     <p><b>Melee</b> weapons hurt just by hitting. The faster the blade moves, the harder it hits, so whip the stick around to swing.</p>
     <p><b>Let go</b> of the stick to use your weapon's ability. Each has a cooldown, shown on your card.</p>
     <p><b>Hold up</b> to jump. You get <b>one jump</b>, from the ground or in the air; it comes back when you land, or when you catch a ledge with your weapon (hang on it, then jump to climb up). <b>Push down</b> to drop through the dashed see-through platforms. All other ground is solid.</p>
-    <p><b>SUPER:</b> your meter (bottom of your card) fills as you deal damage, and a little as you take it. When it says <b>SUPER READY</b>, your next ability goes off as a SUPER: bigger shots, bigger blasts, harder hits for a couple of seconds. Melee weapons also throw an energy wave.</p>
+    <p><b>SUPER:</b> your meter (bottom of your card) fills as you deal damage, and a little as you take it. When it says <b>SUPER READY</b>, your next ability also fires that weapon's own ultimate (the Sword's Blade Storm, the Frost Wand's Blizzard, the Meteor Staff's Armageddon...), and your moves hit a little harder for a second. Each weapon's SUPER is shown when you pick it.</p>
     <p><b>Wall jumps:</b> in the air, push into a wall to slide down it slowly, then press up to kick off. Bounce between two walls to climb (you can't kick off the same wall twice in a row). Movement abilities like the Rocket Hammer dash, Pogo bounce, Jet Thruster and Warp Kunai boost you once per jump: land to recharge them. Aim a Shotgun down and fire to blast yourself upward, and Rockets launch you too.</p>
     <p><b>Health:</b> everyone has 100 HP. Hit 0 or fall off the map and you're KO'd.</p>
     <p><b>Coins</b> come from KOs and wins. Spend them in the Locker (or when picking your fighter) to unlock weapons, colors, hats and trails. Testing Grounds lets you try any weapon for free.</p>
@@ -599,7 +599,7 @@ svg.lock{width:.9em;height:1.05em;vertical-align:-.15em}
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id);
-const APP_VERSION='v1.97 · Dec 02';
+const APP_VERSION='v1.98 · Dec 02';
 // ---------- landscape-locked layout ----------
 const app=$('app'),cv=$('game');let ctx=cv.getContext('2d');
 let CW=1,CH=1,DPR=1,ROT=false,UZ=1;const SAFE={l:0,r:0,t:0,b:0};
@@ -1328,7 +1328,7 @@ function explode(x,y,p){
   damagePlanks(x,y,p.explode+30,3);cutDeco(x,y,p.explode*.8);
   if(p.explode>=110)makeCrater(x,y,p.explode*.22,p.explode*.05);
   for(const o of G.fighters){if(!o.alive)continue;const cx=o.P.nk.x,cy=o.P.nk.y+14,d=Math.hypot(cx-x,cy-y),R2=p.explode+22;
-    if(d<R2){if(p.type==='fire'&&o!==p.owner&&d<R2*.7&&FIRE_BURN)ignite(o,p.owner);const fall=1-(d/R2)*.55,self=o===p.owner,sf=p.selfFull?1:p.type==='rocket'?.18:p.type==='fire'?FIRE_SELF:.3;hit(o,p.dmg*fall*(self?sf:1),d<1?0:(cx-x)/d,d<1?-1:(cy-y)/d,p.kb*1.25*fall*(self?(p.type==='rocket'?1.05:.6):1),self?o.lastHitBy:p.owner,{boom:1,tag:p.word||'',sup:p.sup&&!self})}}
+    if(d<R2){if(p.noSelf&&o===p.owner)continue;if(p.type==='fire'&&o!==p.owner&&d<R2*.7&&FIRE_BURN)ignite(o,p.owner);const fall=1-(d/R2)*.55,self=o===p.owner,sf=p.selfFull?1:p.type==='rocket'?.18:p.type==='fire'?FIRE_SELF:.3;hit(o,p.dmg*fall*(self?sf:1),d<1?0:(cx-x)/d,d<1?-1:(cy-y)/d,p.kb*1.25*fall*(self?(p.type==='rocket'?1.05:.6):1),self?o.lastHitBy:p.owner,{boom:1,tag:p.word||'',sup:p.sup&&!self})}}
   // chain reactions: other explosives caught in the blast go off a beat later, barrels get lit and thrown, small shots get blown aside
   const RR=p.explode+40;
   for(const q of G.proj){if(q===p||q.dead)continue;const dx=q.x-x,dy=q.y-y,d=Math.hypot(dx,dy)||1;if(d>RR+(q.r||4))continue;
@@ -1659,20 +1659,20 @@ function release(f){
     case'ice':shoot(f,{type:'ice',speed:1050,r:10,dmg:10,kb:240,color:'#9be7ff'});recoil(f,30);sfx('ice');break;
     case'lightning':lightning(f);break;
     case'grav':shoot(f,{type:'grav',speed:380,r:16,dmg:22,kb:900,explode:150,word:'VOID!',life:2,color:'#b15cff',pal:['#b15cff','#7a2bd6','#fff','#e3c2ff']});sfx('void');break;
-    case'burst':f.burst=3;f.burstT=0;break;
+    case'burst':f.burst=Math.max(f.burst||0,3);f.burstT=f.burstT||0;break;
     case'plasma':shoot(f,{type:'plasma',speed:700,r:16,dmg:22,kb:720,explode:115,color:'#7dff6b',pal:['#7dff6b','#d9ffcf','#2ecc71','#fff']});recoil(f,240);sfx('laser');break;
     case'stars':for(let i=0;i<3;i++)shoot(f,{type:'bullet',speed:1150,dmg:5.5,kb:260,life:.7,off:(i-1)*.14,color:'#cfd8e6',r:7});sfx('swing');break;
     case'arrow':shoot(f,{type:'bullet',speed:1750,dmg:15,kb:640,life:1,color:'#a0703c',r:6});recoil(f,120);sfx('swing');break;
     case'shotgun':for(let i=0;i<6;i++)shoot(f,{type:'bullet',speed:1000+Math.random()*200,dmg:5,kb:210,life:.38,off:(i/5-.5)*.36});recoil(f,f.aimY>.5?720:300);sfx('shotgun');break;
     case'sniper':shoot(f,{type:'bullet',speed:2600,dmg:28,kb:760,color:'#ff5b5b',r:5,sniper:1});recoil(f,200);shake=Math.max(shake,7);sfx('sniper');break;
     case'rocket':shoot(f,{type:'rocket',speed:650,r:9,dmg:27,kb:760,explode:135,life:2.5});recoil(f,170);sfx('rocket');break;
-    case'spray':f.sprayT=1.3;f.sprayAcc=0;break;
+    case'spray':f.sprayT=Math.max(f.sprayT||0,1.3);f.sprayAcc=f.sprayAcc||0;break;
     case'spin':startSwing(f,.55,ax,ay,true);addVel(f,ax*120,-60,0);break;
     case'backstab':{const o=nearestEnemy(f);
       if(o&&Math.hypot(o.x-f.x,o.y-f.y)<600){const side=-(o.facing||1);teleport(f,o.P.hp.x+side*48-f.P.hp.x,o.P.hp.y-f.P.hp.y);f.facing=Math.sign(o.x-f.x)||1;f.aimX=f.facing;f.aimY=0;startSwing(f,.26,f.aimX,0);
         if(Math.hypot(o.x-f.x,o.y-f.y)<110){hit(o,10,f.facing,-.2,440,f,{tag:'BACKSTAB!',x:o.P.nk.x,y:o.P.nk.y+10});f.hitCd=.25}}
       else teleport(f,ax*200,ay*200);break}
-    case'rev':f.revT=2;sfx('dash');break;
+    case'rev':f.revT=Math.max(f.revT||0,2);sfx('dash');break;
     case'lunge':{const ex=f.weapon==='executioner';startSwing(f,ex?.36:.3);f.dashT=ex?.24:.18;addVel(f,ax*(ex?760:620)-f.vx*.4,ay*(ex?240:420)-80,0)}sfx('dash');break;
     case'gust':gust(f);break;
     case'meteor':{let tx=f.x+ax*380,best=null;{let bs=-1;for(const o of enemies(f)){const dx=o.x-f.x,dy=(o.y-50)-(f.y-60),d=Math.hypot(dx,dy)||1,al=(dx*ax+dy*ay)/d;if(d<1100&&al>.55&&al>bs){bs=al;best=o}}if(best)tx=best.x+best.vx*.5}
@@ -1700,22 +1700,101 @@ function release(f){
       const m=muzzle(f),imp=!!G.map.bombMode;G.proj.push({type:'grenade',bomb:1,fuse:imp?0:1,impact:imp?1:0,x:m.x,y:m.y,px:m.x,py:m.y,vx:ax*860+f.vx*.35,vy:ay*760-260+f.vy*.2,owner:f,life:2.5,r:13,t:0,hitCd:0,dmg:26,kb:1000,explode:150,selfFull:1,spin:0,word:'BOOM!'});
       recoil(f,60);sfx('swing');break}
     case'grenade':{const m=muzzle(f);G.proj.push({type:'grenade',x:m.x,y:m.y,px:m.x,py:m.y,vx:ax*760+f.vx*.3,vy:ay*760-200,owner:f,life:1.9,r:9,t:0,hitCd:0,dmg:21,kb:680,explode:120,spin:0});recoil(f,80);sfx('swing');break}
-    case'flame':f.flameT=1.2;f.flameAcc=0;break;
-    case'hose':f.hoseT=.7;f.hoseAcc=0;floatText(f.x,f.y-125,'PRESSURE!','#7fd8ff');break;
+    case'flame':f.flameT=Math.max(f.flameT||0,1.2);f.flameAcc=f.flameAcc||0;break;
+    case'hose':f.hoseT=Math.max(f.hoseT||0,.7);f.hoseAcc=f.hoseAcc||0;floatText(f.x,f.y-125,'PRESSURE!','#7fd8ff');break;
     case'glass':shoot(f,{type:'bullet',speed:2800,dmg:40,kb:1500,color:'#9ff3ff',r:9,sniper:1});recoil(f,280);f.hitstun=Math.max(f.hitstun,.1);shake=Math.max(shake,16);G.flash=Math.max(G.flash||0,.1);sfx('sniper');sfx('boom');break;
     case'chaosblast':shoot(f,{type:'chaos',speed:300,r:18,dmg:35,kb:1500,explode:210,life:3,word:'KABOOM!',color:'#ff3fa4',pal:['#ff3fa4','#ffd23f','#3d8bff','#fff','#7dff6b']});sfx('void');break;
     case'hook':shoot(f,{type:'hook',speed:1500,r:9,dmg:24,kb:60,life:.7,color:'#ddd'});recoil(f,90);sfx('shot');break;
   }
 }
-// SUPER: a freeze-frame flash, then 1.8s where everything you do hits harder, flies bigger and blows up wider
-function superGo(f){f.sup=0;f.supT=1.8;const col=COLORS[f.cos.color];
+// ---------- ULTIMATES: every weapon's SUPER is its own move, built from what the weapon already does ----------
+// (host-side only: everything they spawn is ordinary projectiles/effects, so guests see them through the snapshots)
+function later(t,fn){(G.later||(G.later=[])).push({t,fn})}
+const aimA=f=>Math.atan2(f.aimY,f.aimX);
+function foesNear(f,R){return enemies(f).filter(o=>!o.dying&&Math.hypot(o.x-f.x,o.y-f.y)<R).sort((a,b)=>Math.hypot(a.x-f.x,a.y-f.y)-Math.hypot(b.x-f.x,b.y-f.y))}
+// the enemy you are aiming at (or the closest one)
+function aimFoe(f){let best=null,bs=-9;for(const o of enemies(f)){if(o.dying)continue;const dx=o.x-f.x,dy=(o.y-50)-(f.y-60),d=Math.hypot(dx,dy)||1,s=(dx*f.aimX+dy*f.aimY)/d-d/2500;if(s>bs){bs=s;best=o}}return best}
+function supWave(f,ang,o){const m=muzzle(f);G.proj.push(Object.assign({type:'wave',x:m.x,y:m.y,px:m.x,py:m.y,vx:Math.cos(ang)*1150,vy:Math.sin(ang)*1150,owner:f,life:.6,r:30,t:0,hitCd:0,dmg:16,kb:880,col:COLORS[f.cos.color],sup:1},o||{}))}
+// something dropped from the sky (or from just under the roof) onto x, with a landing marker
+function skyDrop(f,x,o){const ref=(o.refY!==undefined?o.refY:f.y)-120,ceil=ceilingAbove(x,ref),top=ceil!==null?ceil+26:Math.min(f.y-650,cam.y-CH/view.s/2-60),vy=o.vy||1100;
+  const p=Object.assign({type:'bullet',x,y:top,px:x,py:top,vx:0,vy,owner:f,life:3,r:8,t:0,hitCd:0,headMult:1.2,dmg:10,kb:500},o);delete p.refY;G.proj.push(p);
+  const gy=landingY(x,top);if(gy!==null){const L=Math.max(.2,(gy-top)/vy)+(p.wait||0);G.fx.push({k:'mark',x,y:gy,life:L,ml:L,col:'#ff3b30'})}return p}
+function fanShot(f,n,spread,o){for(let i=0;i<n;i++)shoot(f,Object.assign({},o,{off:n>1?(i/(n-1)-.5)*spread:0}))}
+function ring(f,R,col){G.fx.push({k:'ring',x:f.x,y:f.y-45,r:20,max:R,life:.4,ml:.4,col:col||COLORS[f.cos.color]})}
+function blastAround(f,R,dmg,kb,tag,up){for(const o of foesNear(f,R)){const dx=o.x-f.x,dy=(o.y-40)-(f.y-40),d=Math.hypot(dx,dy)||1;hit(o,dmg,dx/d,(up?-1:dy/d-.4),kb,f,{tag})}}
+function extraThrow(f,wid,ang,dmg){const m=muzzle(f);G.proj.push({wid,type:'axe',extra:1,x:m.x,y:m.y,px:m.x,py:m.y,vx:Math.cos(ang)*900,vy:Math.sin(ang)*900,owner:f,life:2.4,r:22,t:0,hitCd:0,dmg,kb:520,spin:0})}
+const ULTS={
+  sword:{name:'BLADE STORM',go:f=>{for(const k of[-.28,0,.28])supWave(f,aimA(f)+k,{dmg:14})}},
+  katana:{name:'THOUSAND CUTS',go:f=>{const x0=f.P.hp.x,y0=f.P.hp.y,ax=Math.abs(f.aimX)<.2?f.facing:f.aimX,ay=f.aimY*.6;teleport(f,ax*340,f.onGround?Math.min(0,ay*340)-6:ay*340);const x1=f.P.hp.x,y1=f.P.hp.y;
+    G.bolts.push({pts:[[x0,y0-30],[x1,y1-30]],life:.35,col:'#ffffff',w:7});for(const o of enemies(f)){if(segDist(o.x,o.y-45,x0,y0-30,x1,y1-30)<55){hit(o,16,ax||1,-.3,700,f,{tag:'SLICED!'});later(.22,()=>{if(o.alive&&!o.dying)hit(o,10,ax||1,-.5,600,f,{tag:'CUT!'})})}}}},
+  claymore:{name:'GIANT SLASH',go:f=>supWave(f,aimA(f),{r:62,dmg:22,kb:1150,life:.8})},
+  dagger:{name:'SHADOW STRIKE',go:f=>{foesNear(f,750).slice(0,3).forEach((o,i)=>later(i*.3,()=>{if(!f.alive||f.dying||!o.alive||o.dying)return;const side=-(o.facing||1);
+      teleport(f,o.P.hp.x+side*48-f.P.hp.x,o.P.hp.y-f.P.hp.y);f.facing=Math.sign(o.x-f.x)||1;f.aimX=f.facing;f.aimY=0;startSwing(f,.22,f.aimX,0);hit(o,11,f.facing,-.25,520,f,{tag:'BACKSTAB!'});warpBurst(f)}))}},
+  rapier:{name:'FLURRY',go:f=>{for(let i=0;i<4;i++)later(i*.08,()=>{if(f.alive&&!f.dying)supWave(f,aimA(f)+(Math.random()-.5)*.12,{r:13,dmg:6,kb:320,life:.42})})}},
+  executioner:{name:'GUILLOTINE',go:f=>{const o=aimFoe(f);const x=o?o.x+o.vx*.3:f.x+f.aimX*300;skyDrop(f,x,{refY:o?o.y:f.y,sprite:'executioner',r:24,dmg:28,kb:1000,vy:1400,tag:'GUILLOTINE!'})}},
+  scythe:{name:'REAPER',go:f=>{for(let i=0;i<8;i++)supWave(f,i/8*6.283,{r:26,dmg:12,kb:800,life:.45,col:'#7a2bd6'})}},
+  axe:{name:'AXE STORM',go:f=>{for(const k of[-.35,.35])extraThrow(f,'axe',aimA(f)+k,15)}},
+  boomerang:{name:'BOOMERANG BARRAGE',go:f=>{for(const k of[-.6,-.3,.3,.6])extraThrow(f,'boomerang',aimA(f)+k,12)}},
+  trident:{name:'TSUNAMI',go:f=>{for(const k of[-.15,0,.15])supWave(f,aimA(f)+k,{dmg:10,col:'#5fc8ff'});const m=muzzle(f);
+    for(let i=0;i<26;i++){const a=aimA(f)+(Math.random()-.5)*.9,s=700+Math.random()*500;G.proj.push({type:'water',x:m.x,y:m.y,px:m.x,py:m.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-200,owner:f,life:1.4,r:7,t:0,hitCd:0,dmg:.5,kb:160,light:1})}}},
+  spear:{name:'SPEAR RAIN',go:f=>{const o=aimFoe(f),cx=o?o.x:f.x+f.aimX*350;for(let i=0;i<7;i++)skyDrop(f,cx+(i-3)*80+(Math.random()-.5)*30,{refY:o?o.y:f.y,sprite:'spear',r:9,dmg:12,kb:520,vy:1300,wait:i*.08,tag:'SKEWERED!'})}},
+  hammer:{name:'EARTHQUAKE',go:f=>{shockwave(f);for(const o of foesNear(f,750))if(o.onGround)hit(o,16,Math.sign(o.x-f.x)||1,-1,950,f,{tag:'QUAKE!'});shake=Math.max(shake,26);
+    for(let i=0;i<40;i++)part(f.x+(Math.random()-.5)*1400,f.y,(Math.random()-.5)*200,-200-Math.random()*500,.7,i%2?'#d9c7a7':'#8a6a4a',6+Math.random()*6,1200)}},
+  mace:{name:'METEOR SLAM',go:f=>{const o=aimFoe(f),tx=o?Math.max(-900,Math.min(900,(o.x-f.x)*1.4)):f.aimX*500;addVel(f,tx-f.vx*.5,-900,0);later(.28,()=>{if(!f.alive||f.dying)return;f.slam=true;f.superSlam=1;addVel(f,-f.vx*.5,1500,0)})}},
+  rockhammer:{name:'ROCKET SLAM',go:f=>{const P=f.P;for(const k in P){P[k].vx=P[k].vx*.2+f.aimX*1250;P[k].vy=P[k].vy*.2+f.aimY*1100-120}f.dashT=.35;f.jetFx=.35;
+    later(.32,()=>{if(f.alive&&!f.dying)explode(f.x,f.y-40,{explode:150,dmg:14,kb:820,owner:f,noSelf:1,word:'ROCKET SLAM!'})})}},
+  pan:{name:'IRON WALL',go:f=>{let n=0;for(const p of G.proj){if(p.owner===f||p.type==='axe'||p.type==='water'||Math.hypot(p.x-f.x,p.y-f.y)>900)continue;const ow=p.owner,sp=Math.max(700,Math.hypot(p.vx,p.vy)*1.2);
+      let dx=-p.vx,dy=-p.vy;if(ow&&ow.alive){dx=ow.x-p.x;dy=(ow.y-50)-p.y}const d=Math.hypot(dx,dy)||1;p.vx=dx/d*sp;p.vy=dy/d*sp;p.owner=f;p.life=Math.max(p.life,1.2);p.t=0;n++}
+    blastAround(f,300,12,1100,'CLANG!');ring(f,320,'#dddddd');sfx('clang');if(n)G.fx.push({k:'word',x:f.x,y:f.y-120,t:n+' RETURNED!',life:.9,ml:.9,rot:0,size:26})}},
+  chainsaw:{name:'MASSACRE',go:f=>{f.revT=3.5;addVel(f,(Math.abs(f.aimX)<.2?f.facing:Math.sign(f.aimX))*1000,-100,0);f.dashT=.45;f.ramT=.45;f.ramHit=[];f.ramTag='SHREDDED!';f.ramDmg=14;sfx('dash')}},
+  pogo:{name:'MOON BOUNCE',go:f=>{const P=f.P;for(const k in P){P[k].vy=-1750;P[k].vx=P[k].vx*.5+f.aimX*400}f.onGround=false;f.noSup=.3;f.steps[0].on=f.steps[1].on=false;
+    blastAround(f,450,16,1050,'BOING!',true);ring(f,450,'#7fd8ff');tone(120,900,.4,'sine',.1)}},
+  kunai:{name:'SHADOW KUNAI',go:f=>{const m=muzzle(f);for(let i=0;i<5;i++){const a=aimA(f)+(i/4-.5)*1;G.proj.push({type:'kunai',x:m.x,y:m.y,px:m.x,py:m.y,vx:Math.cos(a)*1350,vy:Math.sin(a)*1350-120,owner:f,life:.7,r:7,t:0,hitCd:0,dmg:12,kb:420,canWarp:i===2&&airBoost(f)})}}},
+  grapple:{name:'YANK',go:f=>{for(const o of foesNear(f,760)){const dx=f.x-o.x,dy=f.y-o.y,d=Math.hypot(dx,dy)||1;hit(o,8,-dx/d,-.2,60,f,{tag:'YANKED!'});addVel(o,dx/d*950,Math.min(-250,dy/d*600),0);o.hitstun=Math.max(o.hitstun,.4);
+      G.bolts.push({pts:[[f.P.ha.x,f.P.ha.y],[o.P.nk.x,o.P.nk.y]],life:.25,col:'#dddddd',w:3})}sfx('dash')}},
+  harpoon:{name:'HARPOON VOLLEY',go:f=>fanShot(f,3,.5,{type:'hook',speed:1500,r:9,dmg:10,kb:60,life:.7,color:'#ddd'})},
+  jet:{name:'AFTERBURNER',go:f=>{const P=f.P;for(const k in P){P[k].vx=P[k].vx*.2+f.aimX*1300;P[k].vy=P[k].vy*.2+f.aimY*1100-140}f.dashT=.5;f.jetFx=.6;f.ramT=.5;f.ramHit=[];f.ramTag='TORCHED!';f.ramDmg=16;f.ramFire=1;f.noSup=.3;sfx('rocket');sfx('fire')}},
+  tele:{name:'ARCANE STORM',go:f=>{f.dmg=Math.max(0,f.dmg-15);floatText(f.x,f.y-110,'+15 HP','#7dff6b');blastAround(f,340,12,1300,'ARCANE!');warpBurst(f);ring(f,360,'#c77dff')}},
+  chaos:{name:'PANDEMONIUM',go:f=>{const S=[{type:'fire',speed:840,r:13,dmg:15,kb:540,explode:100,color:'#ff7a2f',pal:['#ffd23f','#ff7a2f','#ff3b30']},{type:'ice',speed:1050,r:10,dmg:10,kb:240,color:'#9be7ff'},
+      {type:'plasma',speed:700,r:16,dmg:18,kb:700,explode:110,color:'#7dff6b',pal:['#7dff6b','#d9ffcf','#2ecc71','#fff']},{type:'grav',speed:380,r:16,dmg:16,kb:800,explode:130,word:'VOID!',life:1.4,color:'#b15cff',pal:['#b15cff','#7a2bd6','#fff','#e3c2ff']}];
+    for(let i=0;i<4;i++)shoot(f,Object.assign({},pick(S),{off:(i/3-.5)*.8}))}},
+  fire:{name:'INFERNO',go:f=>fanShot(f,5,.8,{type:'fire',speed:840,r:13,dmg:13,kb:500,explode:90,color:'#ff7a2f',pal:['#ffd23f','#ff7a2f','#ff3b30']})},
+  ice:{name:'BLIZZARD',go:f=>{for(const o of foesNear(f,540)){if(hit(o,6,Math.sign(o.x-f.x)||1,-.2,200,f,{ice:1,tag:'FROZEN!'})){o.frozen=1.1;o.hitstun=0}}ring(f,540,'#bfefff');sfx('ice');
+    for(let i=0;i<50;i++)part(f.x+(Math.random()-.5)*1000,f.y-300-Math.random()*300,(Math.random()-.5)*120,150+Math.random()*200,1.2,'#ffffff',4+Math.random()*4,0)}},
+  bolt:{name:'THUNDERSTORM',go:f=>{enemies(f).filter(o=>!o.dying).forEach((o,i)=>later(i*.12,()=>{if(!o.alive||o.dying)return;const x=o.P.hd.x,top=o.y-700,pts=[[x,top]];for(let k=1;k<10;k++)pts.push([x+(Math.random()-.5)*40,top+(o.P.hd.y-top)*k/10]);pts.push([x,o.P.hd.y]);
+      G.bolts.push({pts,life:.3,col:'#ffe66b',w:5});hit(o,12,Math.sign(o.x-f.x)||1,-.4,620,f,{tag:'ZAP!'});o.hitstun=Math.max(o.hitstun,.4);sfx('zap')}))}},
+  void:{name:'SINGULARITY',go:f=>shoot(f,{type:'grav',speed:260,r:26,dmg:30,kb:1000,explode:210,word:'VOID!',life:2.6,color:'#b15cff',pal:['#b15cff','#7a2bd6','#fff','#e3c2ff']})},
+  meteor:{name:'ARMAGEDDON',go:f=>{let k=0;const tg=enemies(f).filter(o=>!o.dying);for(const o of tg)for(let i=0;i<1;i++)skyDrop(f,o.x+o.vx*.4,{refY:o.y,type:'meteor',r:14,dmg:12,kb:780,explode:95,vy:950,wait:(k++)*.15,pal:['#ff7a2f','#ffd23f','#5a3a2a','#fff']});
+    for(let i=0;i<3;i++)skyDrop(f,G.L+Math.random()*(G.R-G.L),{type:'meteor',r:14,dmg:12,kb:780,explode:95,vy:950,wait:(k++)*.15,pal:['#ff7a2f','#ffd23f','#5a3a2a','#fff']})}},
+  wind:{name:'TORNADO',go:f=>{blastAround(f,420,8,1400,'WHOOSH!',true);ring(f,420,'#9ff3e6')}},
+  heal:{name:'SANCTUARY',go:f=>{f.dmg=Math.max(0,f.dmg-30);floatText(f.x,f.y-110,'+30 HP','#7dff6b');ring(f,240,'#7dff6b')}},
+  stars:{name:'SHURIKEN STORM',go:f=>{const m={x:f.x,y:f.y-50};for(let i=0;i<12;i++){const a=i/12*6.283;G.proj.push({type:'bullet',x:m.x,y:m.y,px:m.x,py:m.y,vx:Math.cos(a)*1100,vy:Math.sin(a)*1100,owner:f,life:.7,r:7,t:0,hitCd:0,dmg:6,kb:300,color:'#cfd8e6',headMult:1.35})}}},
+  bow:{name:'ARROW RAIN',go:f=>{const o=aimFoe(f),cx=o?o.x:f.x+f.aimX*400;for(let i=0;i<10;i++)skyDrop(f,cx+(Math.random()-.5)*480,{refY:o?o.y:f.y,color:'#a0703c',r:6,dmg:9,kb:420,vy:1500,wait:i*.07})}},
+  blaster:{name:'OVERCHARGE',go:f=>{f.burst=9;f.burstT=0}},
+  plasma:{name:'MEGA PLASMA',go:f=>{shoot(f,{type:'plasma',speed:720,r:26,dmg:24,kb:820,explode:170,color:'#7dff6b',pal:['#7dff6b','#d9ffcf','#2ecc71','#fff'],bnc:-2})}},
+  shotgun:{name:"DRAGON'S BREATH",go:f=>{for(let i=0;i<14;i++)shoot(f,{type:'bullet',speed:950+Math.random()*250,dmg:4,kb:220,life:.45,off:(i/13-.5)*.9,color:'#ff7a2f',ignite:1});recoil(f,420)}},
+  sniper:{name:'PIERCING SHOT',go:f=>{beam(f,{len:2600,dmg:26,kb:900,col:'#ff5b5b',w:10,pierce:1});recoil(f,300)}},
+  rocket:{name:'MISSILE BARRAGE',go:f=>{for(let i=0;i<5;i++)later(i*.08,()=>{if(f.alive&&!f.dying)shoot(f,{type:'rocket',speed:650,r:9,dmg:18,kb:700,explode:115,life:2.5,off:(i/4-.5)*.6})})}},
+  minigun:{name:'BULLET HELL',go:f=>{f.sprayT=1.9;f.sprayAcc=0}},
+  laser:{name:'ORBITAL STRIKE',go:f=>{const o=aimFoe(f),x=o?o.x+o.vx*.35:f.x+f.aimX*400,gy=landingY(x,(o?o.y:f.y)-150);G.fx.push({k:'mark',x,y:gy!==null?gy:f.y,life:.5,ml:.5,col:'#ff4d8d'});tone(900,1500,.4,'sine',.05);
+    later(.5,()=>{const top=Math.min(cam.y-CH/view.s/2-100,(o?o.y:f.y)-800),bot=gy!==null?gy:H;G.bolts.push({pts:[[x,top],[x,bot]],life:.5,col:'#ff4d8d',w:30});shake=Math.max(shake,12);sfx('laser');
+      for(const e of enemies(f))if(Math.abs(e.x-x)<55&&e.y>top)hit(e,24,Math.sign(e.x-x)||1,-1,900,f,{tag:'ORBITAL!'})})}},
+  bombs:{name:'CARPET BOMB',go:f=>{const o=aimFoe(f),cx=o?o.x:f.x;for(let i=0;i<6;i++)skyDrop(f,cx+(i-2.5)*90,{refY:o?o.y:f.y,type:'grenade',bomb:1,impact:1,r:13,dmg:16,kb:850,explode:130,vy:700,wait:i*.1,word:'BOOM!',spin:0})}},
+  grenadeL:{name:'CLUSTER',go:f=>{const m=muzzle(f);for(let i=0;i<5;i++){const a=aimA(f)+(i/4-.5)*.8;G.proj.push({type:'grenade',x:m.x,y:m.y,px:m.x,py:m.y,vx:Math.cos(a)*760+f.vx*.3,vy:Math.sin(a)*760-200,owner:f,life:1.4+i*.1,r:9,t:0,hitCd:0,dmg:15,kb:600,explode:105,spin:0})}}},
+  rail:{name:'HYPER RAIL',go:f=>{const a0=aimA(f);for(const k of[-.2,.2]){f.aimX=Math.cos(a0+k);f.aimY=Math.sin(a0+k);beam(f,{len:1800,dmg:8,kb:520,col:'#7fd8ff',w:8,pierce:1})}f.aimX=Math.cos(a0);f.aimY=Math.sin(a0);recoil(f,300);sfx('sniper')}},
+  flamer:{name:'FIRESTORM',go:f=>{f.flameT=2.4;f.flameAcc=0;f.flameIgn=2.4;for(const o of foesNear(f,300))ignite(o,f);blastAround(f,300,8,750,'SCORCHED!');ring(f,300,'#ff7a2f')}},
+  hose:{name:'FLOOD',go:f=>{f.hoseT=1.6;f.hoseAcc=0;const m=muzzle(f);for(let i=0;i<40;i++){const a=-Math.PI/2+(Math.random()-.5)*2.6,s=500+Math.random()*700;G.proj.push({type:'water',x:m.x,y:m.y,px:m.x,py:m.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,owner:f,life:1.6,r:7,t:0,hitCd:0,dmg:.6,kb:150,light:1})}}},
+  glass:{name:'GLASS STORM',go:f=>{for(const k of[-.18,.18])shoot(f,{type:'bullet',speed:2800,dmg:8,kb:700,color:'#9ff3ff',r:8,sniper:1,off:k});recoil(f,320);shake=Math.max(shake,14)}}
+};
+// SUPER: a freeze-frame flash and the weapon's own ultimate, then 1s where your normal moves hit a bit harder
+function superGo(f){f.sup=0;const col=COLORS[f.cos.color],U=ULTS[f.weapon];
   G.slowmo=Math.max(G.slowmo||0,.4);hitStop=Math.max(hitStop,.12);G.flash=Math.max(G.flash||0,.12);shake=Math.max(shake,14);G.punch=Math.max(G.punch||0,.14);
   G.fx.push({k:'ring',x:f.x,y:f.y-45,r:20,max:260,life:.45,ml:.45,col});G.fx.push({k:'ring',x:f.x,y:f.y-45,r:10,max:170,life:.35,ml:.35,col:'#fff'});
-  G.fx.push({k:'word',x:f.x,y:f.y-160,t:'SUPER!',life:1,ml:1,rot:0,size:48});
+  G.fx.push({k:'word',x:f.x,y:f.y-160,t:U?U.name+'!':'SUPER!',life:1.2,ml:1.2,rot:0,size:U&&U.name.length>12?34:44});
   for(let i=0;i<40;i++){const a=Math.random()*6.28,s2=300+Math.random()*700;part(f.x,f.y-45,Math.cos(a)*s2,Math.sin(a)*s2,.6,i%3?col:'#fff',6+Math.random()*6,0)}
   tone(200,1200,.35,'sawtooth',.06);tone(400,1600,.4,'triangle',.07);sfx('boom');
-  // melee weapons also throw a slicing energy wave
-  if(WEAP[f.weapon].kind==='melee'){const m=muzzle(f);G.proj.push({type:'wave',x:m.x,y:m.y,px:m.x,py:m.y,vx:f.aimX*1150,vy:f.aimY*1150,owner:f,life:.6,r:30,t:0,hitCd:0,dmg:16,kb:880,col,sup:1})}}
+  if(U){try{U.go(f)}catch(e){console.error('ultimate '+f.weapon+': '+e.message)}}else if(WEAP[f.weapon].kind==='melee')supWave(f,aimA(f));
+  f.supT=1}
 // movement abilities give at most one boost per airtime, so nothing can be chained into endless flight
 function airBoost(f){if(f.onGround)return true;if(f.airBoosted)return false;f.airBoosted=true;return true}
 function warpBurst(f){const cx=f.P.hp.x,cy=f.P.hp.y-10;
@@ -1842,7 +1921,7 @@ function announce(t,d){G.ann={t,life:d||1,ml:d||1}}
 
 // ---------- update ----------
 function respawn(f){
-  f.alive=true;f.burnT=0;f.shattered=false;f.splashed=false;f.jumps=1;f.ai={t:.6,jt:0};f.dmg=0;f.dying=false;f.invuln=2.2;
+  f.alive=true;f.burnT=0;f.superSlam=0;f.flameIgn=0;f.ramT=0;f.shattered=false;f.splashed=false;f.jumps=1;f.ai={t:.6,jt:0};f.dmg=0;f.dying=false;f.invuln=2.2;
   f.weapon=(G.test&&f.idx===0)?f.weapon:chooseWeapon(f);f.cd=.4;f.cdMax=WEAP[f.weapon].cd;f.thrown=false;f.burst=0;f.sprayT=0;f.slam=false;f.dashT=0;f.frozen=0;
   f.hitstun=0;f.crouch=0;f.crouchV=0;f.lastHitBy=null;f.charge=null;f.jumpCd=.3;f.trail=[];{const sp=spawnPoint(f.idx);buildBody(f,sp.x,G.map.arena?sp.y:170)}
   for(let i=0;i<20;i++){const a=Math.random()*6.28;part(f.x,f.y-45,Math.cos(a)*260,Math.sin(a)*260,.5,COLORS[f.cos.color],5,0)}
@@ -2273,7 +2352,10 @@ function updateFighter(f,inp,dt){
    if(f.hoseT>0&&f.weapon==='hose'&&f.hitstun<=0){f.hoseT-=dt;f.hoseAcc+=dt;while(f.hoseAcc>=1/30){f.hoseAcc-=1/30;shoot(f,{type:'water',speed:HOSE_SP*1.2+Math.random()*120,r:7,dmg:HOSE_DMG,kb:HOSE_KB*1.4,spread:.06,life:1.3,light:1,color:'#5fc8ff',quiet:1})}recoil(f,5);if(Math.random()<.3)sfx('hose')}
    else if(on){f.hoseAcc=(f.hoseAcc||0)+dt;while(f.hoseAcc>=1/24){f.hoseAcc-=1/24;shoot(f,{type:'water',speed:HOSE_SP*.85+Math.random()*90,r:5,dmg:HOSE_TRICKLE,kb:HOSE_KB*.5,spread:.05,life:1.2,light:1,color:'#5fc8ff',quiet:1})}recoil(f,.6);if(Math.random()<.08)sfx('hose')}
    else f.hoseAcc=0}
-  if(f.flameT>0&&f.hitstun<=0){f.flameT-=dt;f.flameAcc+=dt;while(f.flameAcc>=1/28){f.flameAcc-=1/28;shoot(f,{type:'flame',speed:460+Math.random()*120,r:13,dmg:2,light:1,kb:80,spread:.3,life:.45});}if(Math.random()<.3)sfx('fire');recoil(f,6)}
+  if(f.ramT>0){f.ramT-=dt;if(f.ramFire)for(let i=0;i<2;i++)part(f.x-f.aimX*30,f.y-45-f.aimY*30,-f.aimX*400+(Math.random()-.5)*200,-f.aimY*400+(Math.random()-.5)*200,.35,pick(['#ffd23f','#ff7a2f','#ff3b30']),9,-100);
+    for(const o of enemies(f)){if(o.dying||f.ramHit.includes(o))continue;if(Math.hypot(o.x-f.x,(o.y-45)-(f.y-45))<70){f.ramHit.push(o);hit(o,f.ramDmg||14,f.aimX||f.facing,-.4,850,f,{tag:f.ramTag||'RAMMED!'});if(f.ramFire)ignite(o,f)}}if(f.ramT<=0)f.ramFire=0}
+  if(f.flameIgn>0)f.flameIgn-=dt;
+  if(f.flameT>0&&f.hitstun<=0){f.flameT-=dt;f.flameAcc+=dt;while(f.flameAcc>=1/28){f.flameAcc-=1/28;shoot(f,{type:'flame',speed:460+Math.random()*120,r:13,dmg:2,light:1,kb:80,spread:.3,life:.45,ignite:f.flameIgn>0?1:0});}if(Math.random()<.3)sfx('fire');recoil(f,6)}
   if(f.sprayT>0){f.sprayT-=dt;f.sprayAcc+=dt;while(f.sprayAcc>=1/13){f.sprayAcc-=1/13;shoot(f,{type:'bullet',speed:1100,dmg:3.6,kb:80,spread:.16,life:1.2,light:1});recoil(f,28);sfx('shot')}}
   const wasG=f.onGround,vyBefore=f.vy,pvx=f.P.hp.vx,pvy=f.P.hp.vy;
   physics(f,inp,dt,G.plats);
@@ -2305,7 +2387,7 @@ function updateFighter(f,inp,dt){
   if(f.onGround&&Math.abs(f.vx)>160&&Math.random()<.12){const th=G.theme;part(f.x-Math.sign(f.vx)*8,f.y,-f.vx*.15+(Math.random()-.5)*40,-20-Math.random()*40,.4,th===THEMES[5]?'#ffffff':th===THEMES[4]?'#e8c48a':'rgba(220,210,190,.8)',5,200)}
   if(f.onGround&&!wasG){f.crouchV+=Math.min(900,Math.max(0,vyBefore))*.5;
     if(vyBefore>500)for(let i=0;i<6;i++)part(f.x,f.y,(Math.random()-.5)*260,-Math.random()*60,.3,'rgba(255,255,255,.5)',5,0);
-    if(f.slam){f.slam=false;shockwave(f)}}
+    if(f.slam){f.slam=false;shockwave(f);if(f.superSlam){f.superSlam=0;explode(f.x,f.y-10,{explode:180,dmg:18,kb:900,owner:f,noSelf:1,word:'METEOR SLAM!'})}}}
   for(let i=G.items.length-1;i>=0;i--){const it=G.items[i];
     if(!f.dummy&&!f.dying&&Math.abs(f.x-it.x)<36&&it.y>f.y-100&&it.y<f.y+30&&f.weapon!==it.type&&!f.thrown){
       f.weapon=it.type;f.cd=Math.min(f.cd,.3);f.cdMax=WEAP[it.type].cd;f.burst=0;f.sprayT=0;G.items.splice(i,1);
@@ -2325,8 +2407,8 @@ function updateProj(dt){
     p.px=p.x;p.py=p.y;p.t+=dt;p.life-=dt;p.hitCd=Math.max(0,p.hitCd-dt);
     if(p.type==='axe'){p.spin+=dt*18;const ow=p.owner;
       if(p.t>.38){const tx=ow.P.ha.x,ty=ow.P.ha.y,dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy)||1;p.vx+=dx/d*3400*dt;p.vy+=dy/d*3400*dt;const s=Math.hypot(p.vx,p.vy);if(s>950){p.vx*=950/s;p.vy*=950/s}
-        if(d<36||!ow.alive){ow.thrown=false;if(ow.alive){addVel(ow,p.vx*.12,p.vy*.08,0)}G.proj.splice(i,1);continue}}
-      if(p.life<=0){ow.thrown=false;G.proj.splice(i,1);continue}}
+        if(d<36||!ow.alive){if(!p.extra){ow.thrown=false;if(ow.alive){addVel(ow,p.vx*.12,p.vy*.08,0)}}G.proj.splice(i,1);continue}}
+      if(p.life<=0){if(!p.extra)ow.thrown=false;G.proj.splice(i,1);continue}}
     if(p.type==='grav'){p.vx*=1-.6*dt;p.vy*=1-.6*dt;
       for(const o of G.fighters){if(o===p.owner||!o.alive||o.dying)continue;const dx=p.x-o.x,dy=p.y-(o.y-45),d=Math.hypot(dx,dy)||1;if(d<360){const f2=.25+.75*(1-d/360),a=4000*f2*dt;for(const q in o.P){o.P[q].vx+=dx/d*a;o.P[q].vy+=dy/d*a-GRAV*.2*f2*dt}o.lastHitBy=p.owner;o.lastHitT=G.elapsed;if(d<70){p.tick=(p.tick||0)+dt;if(p.tick>.25){p.tick=0;hit(o,3,0,0,0,p.owner,{x:p.x,y:p.y})}}}}
       if(Math.random()<.6){const a=Math.random()*6.28,r=60+Math.random()*80;part(p.x+Math.cos(a)*r,p.y+Math.sin(a)*r,-Math.cos(a)*r*2.5,-Math.sin(a)*r*2.5,.4,Math.random()<.5?'#b15cff':'#e3c2ff',3,0)}}
@@ -2381,7 +2463,7 @@ function updateProj(dt){
         else if(p.type==='water'){if(o.burnT>0){o.burnT=0;steam(o.x,o.y-50)}hit(o,p.dmg,p.vx,p.vy*.4,p.kb,p.owner,{x:p.x,y:p.y,light:1,water:1});for(let j=0;j<2;j++)part(p.x,p.y,-p.vx*.2+(Math.random()-.5)*200,-100-Math.random()*150,.35,'#bfe9ff',4,900);dead=true}
         else if(p.type==='bullet'||p.type==='flame'){
           const cs=Math.hypot(p.vx-o.vx,p.vy-o.vy),m2=p.light?1:Math.max(.6,Math.min(1.9,cs/(p.base||cs||1))),hd=p.type==='bullet'&&Math.hypot(p.x-o.P.hd.x,p.y-o.P.hd.y)<p.r+13*HEADS;
-          hit(o,p.dmg*m2*(hd?p.headMult:1),p.vx,p.vy,p.kb*(.7+.3*m2),p.owner,{x:p.x,y:p.y,sup:p.sup,light:p.light,tag:hd&&p.dmg>=5?'HEADSHOT!':(m2>1.4&&p.dmg>=5?'SPEED SHOT!':'')});dead=true}
+          hit(o,p.dmg*m2*(hd?(p.headMult||1.35):1),p.vx,p.vy,p.kb*(.7+.3*m2),p.owner,{x:p.x,y:p.y,sup:p.sup,light:p.light,tag:p.tag||(hd&&p.dmg>=5?'HEADSHOT!':(m2>1.4&&p.dmg>=5?'SPEED SHOT!':''))});if(p.ignite)ignite(o,p.owner);dead=true}
         else if(p.type==='wave'){if(!p.hs)p.hs=[];if(!p.hs.includes(o.idx)){p.hs.push(o.idx);hit(o,p.dmg,p.vx,p.vy,p.kb,p.owner,{sup:1,tag:'SUPER!',x:p.x,y:p.y})}continue}
         else if(p.type==='kunai'){hit(o,p.dmg,p.vx,p.vy,p.kb,p.owner,{tag:'WARP!',x:p.x,y:p.y});p.px=o.x-Math.sign(p.vx||1)*50;p.py=o.y-40;dead=true}
         else if(p.type==='grap'){const ow=p.owner;if(hit(o,p.dmg,p.vx,p.vy,p.kb,ow)&&ow.alive){const dx=o.x-ow.x,dy=(o.y-40)-(ow.y-40),d=Math.hypot(dx,dy)||1;for(const k in ow.P){ow.P[k].vx=dx/d*1100;ow.P[k].vy=dy/d*1100-200}ow.dashT=.25}dead=true}
@@ -2390,7 +2472,7 @@ function updateProj(dt){
         else dead=true;
         break}}
     if(p.life<=0)dead=true;
-    if(p.x<-1800||p.x>W+1800||p.y>H+800||p.y<-2800){if(p.type==='axe')p.owner.thrown=false;G.proj.splice(i,1);continue}
+    if(p.x<-1800||p.x>W+1800||p.y>H+800||p.y<-2800){if(p.type==='axe'&&!p.extra)p.owner.thrown=false;G.proj.splice(i,1);continue}
     if((dead||p.life<=0)&&p.type==='kunai'&&!p.warped&&p.canWarp!==false&&p.owner&&p.owner.alive&&!p.owner.dying&&(dead||groundUnder(p.x,p.y,1600))){p.warped=1;const ow=p.owner;teleport(ow,p.px-ow.P.hp.x,p.py+10-ow.P.hp.y);ow.jumps=1;for(const k in ow.P){ow.P[k].vx*=.3;ow.P[k].vy=Math.min(ow.P[k].vy,0)}G.fx.push({k:'ring',x:p.px,y:p.py,r:10,max:90,life:.3,ml:.3,col:'#c77dff'})}
     if(dead){
       if(p.explode)explode(p.x,p.y,p);
@@ -2520,6 +2602,7 @@ function step(dt){
       if(Math.hypot(a.P.hp.x-b.P.hp.x,(a.P.hp.y+a.P.nk.y)/2-(b.P.hp.y+b.P.nk.y)/2)<42){
         b.bowlCd=G.elapsed+.5;a.bowlCd=G.elapsed+.5;const att=(a.lastHitBy&&a.lastHitBy!==b)?a.lastHitBy:a;
         hit(b,Math.min(18,sp/90),a.vx,a.vy,sp*.65,att,{tag:'BOWLED!'});for(const q in a.P){a.P[q].vx*=.45;a.P[q].vy*=.45}}}}
+  if(G.later&&G.later.length){for(let i=G.later.length-1;i>=0;i--){const L=G.later[i];L.t-=dt;if(L.t<=0){G.later.splice(i,1);try{L.fn()}catch(e){console.error('later: '+e.message)}}}}
   updateProj(dt);updateItems(dt);updateProps(dt);updateTwist(dt);updatePuddles(dt);
   for(let i=G.parts.length-1;i>=0;i--){const p=G.parts[i];p.life-=dt;if(p.life<=0){G.parts.splice(i,1);continue}
     if(p.ring){p.r+=(p.max-p.r)*Math.min(1,dt*14);continue}
@@ -2893,7 +2976,8 @@ function drawProj(){
     if(p.sup&&p.type!=='wave'){const col=p.owner&&p.owner.cos?COLORS[p.owner.cos.color]:'#fff';ctx.save();ctx.globalAlpha=.55+.25*Math.sin(gtime*30);glow(ctx,col,26);ctx.fillStyle=col;ctx.beginPath();ctx.arc(p.x,p.y,(p.r||6)+10,0,7);ctx.fill();ctx.restore()}
     if(p.type==='wave'){const col=p.col||'#fff',a=Math.atan2(p.vy,p.vx),al=Math.min(1,p.life/.25);ctx.translate(p.x,p.y);ctx.rotate(a);ctx.globalAlpha=al;glow(ctx,col,24);ctx.lineCap='round';
       for(const [lw,cl] of [[22,INK],[16,col],[6,'#fff']]){ctx.strokeStyle=cl;ctx.lineWidth=lw;ctx.beginPath();ctx.arc(-30,0,52,-1,1);ctx.stroke()}ctx.restore();continue}
-    if(p.type==='bullet'){ctx.strokeStyle=p.color||'#ffe08a';ctx.lineWidth=p.sniper?5:4;ctx.lineCap='round';if(p.color)glow(ctx,p.color,8);const l=p.sniper?.03:.02;line(ctx,p.x-p.vx*l,p.y-p.vy*l,p.x,p.y)}
+    if(p.type==='bullet'&&p.sprite&&WEAP[p.sprite]){ctx.translate(p.x,p.y);ctx.rotate(Math.atan2(p.vy,p.vx));const L=WEAP[p.sprite].len;ctx.translate(-L*.85,0);drawWeapon(ctx,p.sprite)}
+    else if(p.type==='bullet'){ctx.strokeStyle=p.color||'#ffe08a';ctx.lineWidth=p.sniper?5:4;ctx.lineCap='round';if(p.color)glow(ctx,p.color,8);const l=p.sniper?.03:.02;line(ctx,p.x-p.vx*l,p.y-p.vy*l,p.x,p.y)}
     else if(p.type==='rocket'){ctx.translate(p.x,p.y);ctx.rotate(Math.atan2(p.vy,p.vx));ctx.fillStyle='#ccc';ctx.fillRect(-14,-5,22,10);ctx.fillStyle='#e74c3c';ctx.beginPath();ctx.moveTo(8,-5);ctx.lineTo(16,0);ctx.lineTo(8,5);ctx.fill()}
     else if(p.type==='axe'){ctx.translate(p.x,p.y);ctx.rotate(p.spin);const wl=WEAP[p.wid||'axe'].len;ctx.translate(-wl*.55,0);drawWeapon(ctx,p.wid||'axe')}
     else if(p.type==='grenade'&&p.bomb){if(p.fuse){const n=Math.max(1,Math.ceil(p.life)),hot=p.life<1;ctx.save();ctx.font="400 "+(hot?30:24)+"px 'Lilita One',sans-serif";ctx.textAlign='center';ctx.lineJoin='round';ctx.lineWidth=6;ctx.strokeStyle=INK;ctx.fillStyle=hot?'#ff3b30':'#fff';const bob=hot?Math.sin(gtime*40)*2:0;ctx.strokeText(n,p.x,p.y-30+bob);ctx.fillText(n,p.x,p.y-30+bob);ctx.restore();if(p.owner&&p.owner.cos){ctx.save();ctx.strokeStyle=COLORS[p.owner.cos.color];ctx.lineWidth=4;ctx.beginPath();ctx.arc(p.x,p.y,19,-1.5708,-1.5708+6.283*(p.life/2.5));ctx.stroke();ctx.restore()}}ctx.translate(p.x,p.y);ctx.rotate(p.spin*.3);ctx.fillStyle='#2b2b3a';ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,14,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.globalAlpha=.4;ctx.beginPath();ctx.arc(-5,-5,4,0,7);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='#a0703c';ctx.lineWidth=3;line(ctx,0,-14,6,-22);if(Math.floor(gtime*(p.life<.8?20:8))%2){ctx.fillStyle='#ffd23f';ctx.beginPath();ctx.arc(6,-23,4.5,0,7);ctx.fill()}}
@@ -3560,7 +3644,7 @@ function buildPicker(){
   if(pkMode==='weapon'){
     $('pkTitle').textContent=L?'LOCKER':who+' WEAPON';
     const testing=flow.type==='test',ch=setup.w[fp]||'random',g=mkScroll(7,1.25);body.appendChild(g);
-    const info=k=>{if(k==='random'){$('pkInfo').innerHTML=`<b>Random</b>: a new random weapon from ${testing||sl.t==='cpu'?'all':'your unlocked'} weapons each life.`;return}const w=WEAP[k];$('pkInfo').innerHTML=`<b>${w.name}</b> · ${w.kind==='wand'?'magic':w.kind} · ability: <b>${w.abName}</b> (${w.cd}s)${w.contact?' · hits on contact':''}`};
+    const info=k=>{if(k==='random'){$('pkInfo').innerHTML=`<b>Random</b>: a new random weapon from ${testing||sl.t==='cpu'?'all':'your unlocked'} weapons each life.`;return}const w=WEAP[k];$('pkInfo').innerHTML=`<b>${w.name}</b> · ${w.kind==='wand'?'magic':w.kind} · ability: <b>${w.abName}</b> (${w.cd}s)${ULTS[k]?' · SUPER: <b>'+ULTS[k].name.split(' ').map(x=>x[0]+x.slice(1).toLowerCase()).join(' ')+'</b>':''}${w.contact?' · hits on contact':''}`};
     const pick=k=>{setup.w[fp]=k;svSetup();if(L){buildPicker();if(flow.type==='online')NET.pushMe()}else openLobby()};
     cell(g,{label:'Random',icon:'dice',on:ch==='random',onTap:()=>pick('random')});
     WKEYS.forEach(k=>{const key='w:'+k,lk=!owns(key);cell(g,{label:shortName(k),on:ch===k,locked:lk,tryIt:lk&&testing,price:priceOf(key),thumb:cv=>weapThumb(cv,k),
@@ -3860,7 +3944,7 @@ requestAnimationFrame(frame);
   const chk=()=>fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const APP_VERSION='([^']+)'/);
     if(m&&m[1]!==APP_VERSION&&state!=='play'&&!NET.role){const k='sfReload';if(sessionStorage.getItem(k)===m[1])return;sessionStorage.setItem(k,m[1]);location.replace(location.pathname+'?v='+encodeURIComponent(m[1]))}}).catch(()=>{});
   chk();document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()})})();
-window.__sc={makeSnap:()=>makeSnap(),boomFX:(x,y,R,pal)=>boomFX(x,y,R,pal),WEAP,drawWeapon:(c,k)=>drawWeapon(c,k),MAPS_N:MAPS.length,setup,setState:v=>{state=v},hit:(...a)=>hit(...a),get state(){return state},NET,sticks,get KOFX(){return KOFX},get WKEYS(){return WKEYS},koFX:(v,k,r)=>koFX(v,k,r),finishRound:()=>finishRound(),get RND(){return RND},topAt:(p,x)=>topAt(p,x),makeCrater:(x,y,r,d)=>makeCrater(x,y,r,d),get G(){return G},step,sticks,startMatch,shoot:(f,o)=>shoot(f,o),explode:(x,y,p)=>explode(x,y,p),propBoom:b=>propBoom(b),flags:(o)=>{if('burn' in o)FIRE_BURN=o.burn;if('self' in o)FIRE_SELF=o.self;if('bounce' in o)PLASMA_BOUNCE=o.bounce;if('hosekb' in o)HOSE_KB=o.hosekb;if('hosesp' in o)HOSE_SP=o.hosesp;if('hosedmg' in o)HOSE_DMG=o.hosedmg;if('trickle' in o)HOSE_TRICKLE=o.trickle},ignite:(o,b)=>ignite(o,b),release:f=>release(f),MODS,get HEADS(){return HEADS},get GRAV(){return GRAV},get TS(){return TS}};
+window.__sc={makeSnap:()=>makeSnap(),boomFX:(x,y,R,pal)=>boomFX(x,y,R,pal),WEAP,drawWeapon:(c,k)=>drawWeapon(c,k),MAPS_N:MAPS.length,setup,setState:v=>{state=v},hit:(...a)=>hit(...a),get state(){return state},NET,sticks,get KOFX(){return KOFX},get WKEYS(){return WKEYS},koFX:(v,k,r)=>koFX(v,k,r),finishRound:()=>finishRound(),get RND(){return RND},topAt:(p,x)=>topAt(p,x),makeCrater:(x,y,r,d)=>makeCrater(x,y,r,d),get G(){return G},step,sticks,startMatch,shoot:(f,o)=>shoot(f,o),explode:(x,y,p)=>explode(x,y,p),propBoom:b=>propBoom(b),flags:(o)=>{if('burn' in o)FIRE_BURN=o.burn;if('self' in o)FIRE_SELF=o.self;if('bounce' in o)PLASMA_BOUNCE=o.bounce;if('hosekb' in o)HOSE_KB=o.hosekb;if('hosesp' in o)HOSE_SP=o.hosesp;if('hosedmg' in o)HOSE_DMG=o.hosedmg;if('trickle' in o)HOSE_TRICKLE=o.trickle},ignite:(o,b)=>ignite(o,b),release:f=>release(f),superGo:f=>superGo(f),ULTS,MODS,get HEADS(){return HEADS},get GRAV(){return GRAV},get TS(){return TS}};
 })();
 </script>
 </body>

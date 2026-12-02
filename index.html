@@ -599,7 +599,7 @@ svg.lock{width:.9em;height:1.05em;vertical-align:-.15em}
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id);
-const APP_VERSION='v1.94 · Dec 01';
+const APP_VERSION='v1.95 · Dec 02';
 // ---------- landscape-locked layout ----------
 const app=$('app'),cv=$('game');let ctx=cv.getContext('2d');
 let CW=1,CH=1,DPR=1,ROT=false,UZ=1;const SAFE={l:0,r:0,t:0,b:0};
@@ -1476,7 +1476,7 @@ function drawLasers(){if(!G.lz)return;const c=ctx;for(const L of G.lz){
     const ex=L.x+L.dir*L.len;if(Math.random()<.6)part(ex,L.y,-L.dir*Math.random()*300,(Math.random()-.5)*300,.3,'#ffd0d0',4,0)}}}
 function updateBombs(dt){
   if(!G.map.bombs||G.over||G.ready>0||G.netGuest)return;G.bombT=(G.bombT===undefined?10:G.bombT)-dt;
-  if(G.bombT<=0){const hot=Math.min(1,G.elapsed/60);G.bombT=(3.2-1.8*hot)+Math.random()*1.6;if(!G.rainAnn){G.rainAnn=1;announce('BOMB RAIN!',1.2)}const x=360+Math.random()*1680;G.proj.push({type:'grenade',bomb:1,x,y:170,px:x,py:170,vx:(Math.random()-.5)*200,vy:100,owner:null,life:2.6+Math.random(),r:13,t:0,hitCd:0,dmg:20,kb:900,explode:150,spin:0,word:'BOOM!'});
+  if(G.bombT<=0){const hot=Math.min(1,G.elapsed/60);G.bombT=(3.2-1.8*hot)+Math.random()*1.6;if(!G.rainAnn){G.rainAnn=1;announce('BOMB RAIN!',1.2)}const x=360+Math.random()*1680,vx=(Math.random()-.5)*200;{const gy=landingY(x,200);if(gy!==null){const L=.25+Math.sqrt(2*(gy-170)/GRAV);G.fx.push({k:'mark',x:x+vx*L*.9,y:gy,life:L,ml:L,col:'#ff5a4e'})}}G.proj.push({type:'grenade',bomb:1,impact:1,x,y:170,px:x,py:170,vx,vy:100,owner:null,life:2.6+Math.random(),r:13,t:0,hitCd:0,dmg:20,kb:900,explode:150,spin:0,word:'BOOM!'});
     G.fx.push({k:'ring',x,y:150,r:6,max:50,life:.4,ml:.4,col:'#ff5a4e'})}
 }
 function updateDebris(dt){for(let i=G.debris.length-1;i>=0;i--){const d=G.debris[i];d.vy+=GRAV*.8*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.ang+=d.va*dt;d.life-=dt;if(d.life<=0)G.debris.splice(i,1)}}
@@ -1692,7 +1692,7 @@ function release(f){
     case'beam':f.charge={t:.22,ab:'beam',ax,ay,len:1300,col:'#ff4d8d'};tone(900,1500,.25,'sine',.04);break;
     case'rail':f.charge={t:.32,ab:'rail',ax,ay,len:1800,col:'#7fd8ff'};tone(400,1600,.4,'sine',.05);break;
     case'bombtoss':{const mine=G.proj.filter(q=>q.fuse&&q.owner===f).length;if(mine>=3){f.cd=.25;break}
-      const m=muzzle(f);G.proj.push({type:'grenade',bomb:1,fuse:1,x:m.x,y:m.y,px:m.x,py:m.y,vx:ax*860+f.vx*.35,vy:ay*760-260+f.vy*.2,owner:f,life:2.5,r:13,t:0,hitCd:0,dmg:26,kb:1000,explode:150,selfFull:1,spin:0,word:'BOOM!'});
+      const m=muzzle(f),imp=!!G.map.bombMode;G.proj.push({type:'grenade',bomb:1,fuse:imp?0:1,impact:imp?1:0,x:m.x,y:m.y,px:m.x,py:m.y,vx:ax*860+f.vx*.35,vy:ay*760-260+f.vy*.2,owner:f,life:2.5,r:13,t:0,hitCd:0,dmg:26,kb:1000,explode:150,selfFull:1,spin:0,word:'BOOM!'});
       recoil(f,60);sfx('swing');break}
     case'grenade':{const m=muzzle(f);G.proj.push({type:'grenade',x:m.x,y:m.y,px:m.x,py:m.y,vx:ax*760+f.vx*.3,vy:ay*760-200,owner:f,life:1.9,r:9,t:0,hitCd:0,dmg:21,kb:680,explode:120,spin:0});recoil(f,80);sfx('swing');break}
     case'flame':f.flameT=1.2;f.flameAcc=0;break;
@@ -2322,6 +2322,7 @@ function updateProj(dt){
       const nx=p.x+p.vx*dt,ny=p.y+p.vy*dt;let bounced=false;
       for(const pl of G.plats){if(nx>pl.x&&nx<pl.x+pl.w&&ny+p.r>pl.y&&ny<pl.y+pl.h&&(pl.solid||(p.vy>0&&p.y+p.r<=pl.y+2))){
         if(p.y+p.r<=pl.y+2){p.y=pl.y-p.r;p.vy*=-.5;p.vx*=.75}else if(p.y-p.r>=pl.y+pl.h-2&&pl.solid){p.y=pl.y+pl.h+p.r;p.vy=Math.abs(p.vy)*.4}else{p.vx*=-.55}bounced=true;break}}
+      if(bounced&&p.impact&&p.t>.1){explode(p.x,p.y,p);G.proj.splice(i,1);continue}
       if(bounced){p.x+=p.vx*dt;if(p.life>0)continue;explode(p.x,p.y,p);G.proj.splice(i,1);continue}}
     if(p.type==='meteor'&&Math.random()<.9)part(p.x,p.y,(Math.random()-.5)*80,-60-Math.random()*60,.5,pick(['#ffd23f','#ff7a2f','#ff3b30','rgba(90,90,90,.6)']),7+Math.random()*7,-200);
     if(p.type==='kunai'){p.vy+=650*dt;p.spin=(p.spin||0)+dt*20}
@@ -2353,7 +2354,7 @@ function updateProj(dt){
       const sp=Math.max(750,Math.hypot(p.vx,p.vy));p.vx=tvx/ts*sp;p.vy=tvy/ts*sp;p.owner=f;p.t=0;if(p.life<.6)p.life=.6;hitStop=Math.max(hitStop,.05);shake=Math.max(shake,6);sfx('bat');
       G.fx.push({k:'word',x:p.x,y:p.y-50,t:'RETURNED!',life:.8,ml:.8,rot:(Math.random()-.5)*.3,size:28});G.fx.push({k:'burst',x:p.x,y:p.y,r:30,life:.18,ml:.18,rot:Math.random()*6.28,col:'#fff'});break}
     if(!dead&&p.fuse){for(const o of G.fighters){if(!o.alive||(o===p.owner&&p.t<.35))continue;if(rectHit(p.x,p.y,p.r,o)){const dx=p.x-o.x;p.vx=(Math.sign(dx)||1)*Math.max(180,Math.abs(p.vx)*.6);if(p.vy>0)p.vy*=-.4;p.x+=Math.sign(dx)*4;break}}}
-    else if(!dead)for(const o of G.fighters){if(o===p.owner||!o.alive||p.hitCd>0||(p.bomb&&p.t<.4))continue;
+    else if(!dead)for(const o of G.fighters){if(o===p.owner||!o.alive||p.hitCd>0||(p.bomb&&p.t<(p.impact?.06:.4)))continue;
       if(rectHit(p.x,p.y,p.r,o)){
         if(p.type==='axe'){if(hit(o,p.dmg,p.vx,p.vy,p.kb,p.owner))p.hitCd=.4}
         else if(p.type==='grav'){if(p.t>.3){dead=true}}
